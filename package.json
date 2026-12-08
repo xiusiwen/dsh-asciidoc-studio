@@ -1,0 +1,42 @@
+{
+  "name": "dsh-asciidoc-studio",
+  "version": "0.4.1",
+  "description": "AsciiDoc workbench for DeepSeek Harness: live preview, Kroki/draw.io, PDF, projects, Git and AI writing",
+  "license": "MIT",
+  "author": "DeepSeek Harness community",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "assets",
+    "lib",
+    "docs",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node scripts/smoke-test.mjs"
+  },
+  "engines": {
+    "dsh": ">=0.2.2-rc.5 <0.3.0",
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@asciidoctor/core": "^4.4.0",
+    "asciidoctor-kroki": "^2.0.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  }
+}
