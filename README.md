@@ -30,6 +30,29 @@ dsh web --no-open --host 192.168.0.24 --port 8989 \
 重启后浏览器强制刷新（Ctrl+Shift+R），左侧图标栏出现「AsciiDoc 工作台」，点击打开面板。
 若在别的机器/目录安装：把本目录放进工作区，用 `plugin_manager` 的 `install_bundle` 指向该绝对路径即可。
 
+## 发布到 GitHub
+
+仓库已在本目录初始化（分支 `main`，`.gitignore` 忽略 `node_modules/`），本地已提交。推送到 GitHub：
+
+```bash
+# 1. 在 github.com 新建空仓库（不要勾选自动生成 README），假设叫 dsh-asciidoc-studio
+cd dsh-asciidoc-studio
+git remote add origin https://github.com/<你的用户名>/dsh-asciidoc-studio.git
+
+# 2. 推送 main
+git push -u origin main
+# HTTPS 方式：用户名填 GitHub 账号，密码填 Personal Access Token（需 repo 权限）
+# 或改用 SSH：git remote set-url origin git@github.com:<你的用户名>/dsh-asciidoc-studio.git
+```
+
+本机 git 较旧（1.8.3），上述命令兼容；若本地还没初始化，用 `git init && git add -A && git commit -m "init"` 再设置分支名 `main`。
+
+发布后别人这样安装：
+- 把仓库地址交给 `dsh_market_pro` 的 `install_plugin`（支持 GitHub HTTPS URL），或
+- `git clone` 到本地后，用 `plugin_manager` 的 `install_bundle` 指向克隆出来的目录。
+
+> 插件是 DSH bundle（`package.json` 里 `dsh.bundle.patch` + `dsh.client`），不是普通 npm CLI；请不要发布成 npm 包名安装，按 Git 仓库或本地路径安装即可。
+
 ## 使用
 
 1. 点击左侧 **AsciiDoc 工作台** 图标打开工作台。
