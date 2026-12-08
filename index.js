@@ -5,6 +5,7 @@
  *   GET  /asciidoc-studio/api/state    engine + workspace + project info
  *   GET  /asciidoc-studio/api/files    list .adoc files under a project root
  *   GET  /asciidoc-studio/api/fs/list  browse an absolute directory (folder picker)
+ *   GET  /asciidoc-studio/api/tree     project directory tree (dirs + .adoc/.md)
  *   GET  /asciidoc-studio/api/settings / POST (krokiUrl, drawioUrl)
  *   GET  /asciidoc-studio/api/models   available LLM providers and models
  *   POST /asciidoc-studio/api/render   AsciiDoc -> self-contained HTML
@@ -357,6 +358,56 @@ function apply(ctx, config = {}) {
     await walk(root, 0)
     found.sort((a, b) => a.path.localeCompare(b.path))
     sendJson(res, 200, { files: found, root, project: Boolean(picked), truncated: found.length >= 200 })
+  }))
+
+  // Project directory tree for the sidebar preview (directories + AsciiDoc/Markdown files).
+  register(routePath('/api/tree'), jsonRoute(ctx, async (req, res) => {
+    if (req.method !== 'GET') {
+      sendJson(res, 405, { error: 'method not allowed' })
+      return
+    }
+    const workspace = workspaceInfo(ctx)
+    const url = new URL(req.url ?? '', 'http://localhost')
+    const picked = absoluteDirOf(url.searchParams.get('root'))
+    const root = picked || workspace.workspaceRoot
+    if (!root) {
+      sendJson(res, 200, { root: '', entries: [], truncated: false })
+      return
+    }
+    const maxDepth = Math.min(Math.max(Number(url.searchParams.get('depth')) || 4, 1), 6)
+    const skip = new Set(['node_modules', '.git', '.dsh', '.cache', 'dist', 'build', '.venv', 'venv', '.idea', '.vscode', 'tmp', 'vendor', 'coverage'])
+    let count = 0
+    let truncated = false
+    const walk = async (dir, depth) => {
+      let entries
+      try {
+        entries = await readdir(dir, { withFileTypes: true })
+      } catch {
+        return []
+      }
+      entries.sort((a, b) => {
+        if (a.isDirectory() !== b.isDirectory()) return a.isDirectory() ? -1 : 1
+        return a.name.localeCompare(b.name)
+      })
+      const nodes = []
+      for (const entry of entries) {
+        if (count >= 400) { truncated = true; return nodes }
+        if (entry.name.startsWith('.')) continue
+        if (entry.isDirectory()) {
+          if (skip.has(entry.name)) continue
+          count += 1
+          const children = depth < maxDepth ? await walk(join(dir, entry.name), depth + 1) : []
+          nodes.push({ name: entry.name, path: join(dir, entry.name), dir: true, children })
+        } else if (entry.isFile()) {
+          if (!ASCII_DOC_SUFFIX.test(entry.name) && !/\.(md|markdown)$/i.test(entry.name)) continue
+          count += 1
+          nodes.push({ name: entry.name, path: join(dir, entry.name), dir: false })
+        }
+      }
+      return nodes
+    }
+    const entries = await walk(root, 0)
+    sendJson(res, 200, { root, entries, truncated })
   }))
 
   register(routePath('/api/open'), jsonRoute(ctx, async (req, res, body) => {

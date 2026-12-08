@@ -170,6 +170,10 @@ assert(res.statusCode === 200, 'fs/list: lists home directory')
 res = await call(`/asciidoc-studio/api/fs/list?path=${encodeURIComponent(workspaceRoot)}`, 'GET')
 const browse = JSON.parse(res.body())
 assert(res.statusCode === 200 && browse.path === workspaceRoot && browse.dirs.some((dir) => dir.name === 'docs'), 'fs/list: lists workspace subdirectories')
+res = await call(`/asciidoc-studio/api/tree?root=${encodeURIComponent(workspaceRoot)}&depth=2`, 'GET')
+const tree = JSON.parse(res.body())
+assert(res.statusCode === 200 && tree.root === workspaceRoot && Array.isArray(tree.entries), 'tree: lists workspace entries')
+assert(tree.entries.some((entry) => entry.dir && entry.name === 'docs'), 'tree: shows directories')
 
 // 9. project creation, project-scoped open/save
 const projectParent = await mkdtemp(join(tmpdir(), 'adstudio-proj-'))
@@ -194,6 +198,10 @@ assert(res.statusCode === 403, 'project open: rejects absolute escape')
 res = await call(`/asciidoc-studio/api/files?root=${encodeURIComponent(projectRoot)}`, 'GET')
 const projectListing = JSON.parse(res.body())
 assert(res.statusCode === 200 && projectListing.files.some((file) => file.path === 'notes/项目笔记.adoc'), 'project files: lists project adoc files')
+res = await call(`/asciidoc-studio/api/tree?root=${encodeURIComponent(projectRoot)}&depth=3`, 'GET')
+const projectTree = JSON.parse(res.body())
+const notesDir = projectTree.entries.find((entry) => entry.dir && entry.name === 'notes')
+assert(res.statusCode === 200 && notesDir && notesDir.children.some((child) => child.name === '项目笔记.adoc'), 'tree: project tree nests adoc files')
 
 // 10. model catalogue for the AI dialog
 services.llm = Object.assign(services.llm || {}, {

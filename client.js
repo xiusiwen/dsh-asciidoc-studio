@@ -23,6 +23,43 @@ window.__ModuleLoader__.load({
     var RENDER_TIMEOUT_MS = 20000
     var SUFFIXES = ['.adoc', '.asciidoc', '.ad']
 
+    // 文档大纲：和 VS Code AsciiDoc 插件的 Outline 一样，直接从源码解析标题，
+    // 不依赖渲染结果，输入过程中也能实时刷新。代码块（----/....）里的 = 不算标题。
+    function parseHeadings(source) {
+      var out = []
+      var lines = String(source).split('\n')
+      var block = ''
+      for (var i = 0; i < lines.length; i += 1) {
+        var line = lines[i]
+        if (/^\s*(----|\.\.\.\.)\s*$/.test(line)) {
+          var mark = line.trim()
+          block = block === '' ? mark : (block === mark ? '' : block)
+          continue
+        }
+        if (block !== '') continue
+        var match = /^(={1,6})[ \t]+(\S.*?)\s*$/.exec(line)
+        if (match) out.push({ level: match[1].length, text: match[2], line: i })
+      }
+      return out
+    }
+
+    function headingIndexForLine(headings, line) {
+      var index = -1
+      for (var i = 0; i < headings.length; i += 1) {
+        if (headings[i].line <= line) index = i
+        else break
+      }
+      return index
+    }
+
+    function readSyncScroll() {
+      try {
+        if (localStorage.getItem('adstudio:sync:v1') === '0') return false
+      } catch (e) { /* ignore */ }
+      return true
+    }
+
+
     var SAMPLE = [
       '= 产品需求文档：智能客服工作台',
       ':toc:',
@@ -139,6 +176,84 @@ window.__ModuleLoader__.load({
   background: var(--dsw-alias-bg-layer-1, #fbfbfc); min-height: 26px;
 }
 .adstudio-editor-wrap { flex: 1 1 auto; display: flex; min-height: 0; }
+.adstudio-editor-col { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.adstudio-nav { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.adstudio-navbtn {
+  height: 20px; padding: 0 7px; border: 1px solid transparent; border-radius: 5px;
+  background: transparent; color: inherit; font: inherit; font-size: 11px; cursor: pointer; white-space: nowrap;
+}
+.adstudio-navbtn:hover { background: var(--dsw-alias-bg-layer-2, #eceff3); }
+.adstudio-navbtn.on {
+  background: var(--dsw-alias-bg-base, #fff); border-color: var(--dsw-alias-border-l1, #d8dee4);
+  color: var(--dsw-alias-brand-primary, #4176e6); font-weight: 600;
+}
+.adstudio-formatbar {
+  display: flex; align-items: center; gap: 2px; padding: 3px 8px; flex: none;
+  border-bottom: 1px solid var(--dsw-alias-border-l1, #eef0f3);
+  background: var(--dsw-alias-bg-layer-1, #fbfbfc); overflow-x: auto; overflow-y: hidden;
+}
+.adstudio-fmt {
+  height: 22px; min-width: 24px; padding: 0 6px; border: 1px solid transparent; border-radius: 5px;
+  background: transparent; color: var(--dsw-alias-label-secondary, #4b5563); font: inherit; font-size: 12px;
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; flex: none;
+}
+.adstudio-fmt:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-2, #eceff3); color: inherit; }
+.adstudio-fmt:active { transform: translateY(1px); }
+.adstudio-fmt.bold { font-weight: 700; }
+.adstudio-fmt.italic { font-style: italic; font-family: Georgia, "Times New Roman", serif; }
+.adstudio-fmt-sep { width: 1px; height: 14px; background: var(--dsw-alias-border-l1, #e5e7eb); margin: 0 3px; flex: none; }
+.adstudio-fmt-select {
+  height: 22px; border: 1px solid var(--dsw-alias-border-l1, #d8dee4); border-radius: 5px;
+  background: var(--dsw-alias-bg-base, #fff); color: inherit; font: inherit; font-size: 11.5px; padding: 0 2px; flex: none;
+}
+.adstudio-viewseg { display: inline-flex; border: 1px solid var(--dsw-alias-border-l1, #d8dee4); border-radius: 6px; overflow: hidden; flex: none; }
+.adstudio-viewseg button {
+  height: 24px; padding: 0 8px; border: 0; background: var(--dsw-alias-bg-base, #fff);
+  color: var(--dsw-alias-label-secondary, #6b7280); font: inherit; font-size: 11.5px; cursor: pointer; white-space: nowrap;
+}
+.adstudio-viewseg button + button { border-left: 1px solid var(--dsw-alias-border-l1, #e5e7eb); }
+.adstudio-viewseg button:hover { background: var(--dsw-alias-bg-layer-2, #eceff3); }
+.adstudio-viewseg button.on { background: var(--dsw-alias-brand-primary, #4176e6); color: #fff; }
+.adstudio-outline { padding: 2px 2px 12px; }
+.adstudio-outline-item {
+  display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px; border-radius: 5px;
+  border: 0; background: transparent; color: inherit; font: inherit; font-size: 12px; text-align: left;
+  cursor: pointer; width: 100%; white-space: nowrap; overflow: hidden;
+}
+.adstudio-outline-item:hover { background: var(--dsw-alias-bg-layer-2, #eceef2); }
+.adstudio-outline-item.on { color: var(--dsw-alias-brand-primary, #4176e6); font-weight: 600; background: var(--dsw-alias-bg-layer-2, #eef2ff); }
+.adstudio-outline-level { flex: 0 0 auto; font-size: 10px; color: var(--dsw-alias-label-tertiary, #9aa0a6); font-family: var(--dsw-font-mono, monospace); }
+.adstudio-outline-text { overflow: hidden; text-overflow: ellipsis; }
+.adstudio-outline-empty { padding: 8px; font-size: 12px; color: var(--dsw-alias-label-tertiary, #9aa0a6); }
+.adstudio-cheat { display: flex; flex-direction: column; gap: 6px; }
+.adstudio-cheat-row { display: grid; grid-template-columns: 210px 1fr; gap: 10px; align-items: baseline; font-size: 12px; }
+.adstudio-cheat-code { font: 12px/1.5 var(--dsw-font-mono, ui-monospace, monospace); color: var(--dsw-alias-brand-primary, #2563eb); background: var(--dsw-alias-bg-layer-1, #f6f8fa); border: 1px solid var(--dsw-alias-border-l1, #e5e7eb); border-radius: 5px; padding: 2px 6px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.adstudio-cheat-desc { color: var(--dsw-alias-label-secondary, #6b7280); }
+.adstudio-cheat-group { font-size: 11px; font-weight: 600; color: var(--dsw-alias-label-secondary, #6b7280); margin-top: 6px; letter-spacing: .03em; }
+
+.adstudio-editor-main { flex: 1 1 auto; display: flex; min-height: 0; min-width: 0; }
+.adstudio-editor-main > .adstudio-editor-wrap { flex: 1 1 auto; min-width: 0; }
+.adstudio-tree {
+  flex: 0 0 216px; width: 216px; min-width: 150px; max-width: 40%; overflow: auto;
+  border-right: 1px solid var(--dsw-alias-border-l1, #e2e4e9);
+  background: var(--dsw-alias-bg-layer-1, #f7f8fa); padding: 6px 4px 12px;
+}
+.adstudio-treehead { display: flex; align-items: center; gap: 4px; padding: 2px 4px 6px; position: sticky; top: -6px; background: inherit; }
+.adstudio-treehead-title { flex: 1 1 auto; font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--dsw-alias-label-secondary, #5f6368); text-transform: uppercase; }
+.adstudio-treebtn { flex: 0 0 auto; width: 20px; height: 20px; border: 0; border-radius: 4px; background: transparent; color: inherit; cursor: pointer; font-size: 12px; line-height: 1; }
+.adstudio-treebtn:hover { background: var(--dsw-alias-bg-layer-2, #eceef2); }
+.adstudio-treenode { display: flex; align-items: center; gap: 4px; height: 26px; padding: 0 6px; border-radius: 5px; cursor: pointer; font-size: 12px; white-space: nowrap; overflow: hidden; }
+.adstudio-treenode:hover { background: var(--dsw-alias-bg-layer-2, #eceef2); }
+.adstudio-treenode.active { background: var(--dsw-alias-brand-primary, #4a6cf7); color: #fff; }
+.adstudio-treenode.active .adstudio-treelabel { color: #fff; }
+.adstudio-treecaret { flex: 0 0 12px; font-size: 10px; opacity: .7; }
+.adstudio-treeicon { flex: 0 0 auto; font-size: 12px; }
+.adstudio-treelabel { overflow: hidden; text-overflow: ellipsis; }
+.adstudio-treechildren { padding-left: 12px; }
+.adstudio-treehint { padding: 6px 8px; font-size: 12px; color: var(--dsw-alias-label-tertiary, #9aa0a6); }
+.adstudio-save-dir { display: flex; gap: 6px; align-items: center; padding: 7px 9px; border: 1px solid var(--dsw-alias-border-l1, #e2e4e9); border-radius: 6px; background: var(--dsw-alias-bg-layer-1, #f7f8fa); }
+.adstudio-save-dir-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--dsw-alias-font-mono, monospace); font-size: 12px; }
+.adstudio-btn.active { background: var(--dsw-alias-bg-layer-1, #fff); border-color: var(--dsw-alias-brand-primary, #4a6cf7); color: var(--dsw-alias-brand-primary, #4a6cf7); }
 .adstudio-gutter {
   flex: none; padding: 10px 6px 10px 10px; text-align: right; user-select: none;
   color: var(--dsw-alias-label-tertiary, #b0b6bd); font: 12px/1.62 var(--dsw-font-mono, ui-monospace, monospace);
@@ -199,7 +314,15 @@ window.__ModuleLoader__.load({
   overflow: hidden;
 }
 .adstudio-modal:focus { outline: none; }
-.adstudio-modal.wide { width: min(1040px, 100%); height: 86vh; }
+.adstudio-modal.wide { width: min(1040px, 100%); }
+.adstudio-modal.full { height: 86vh; }
+.adstudio-modal-close {
+  flex: 0 0 auto; width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid transparent; border-radius: 6px; background: transparent; padding: 0; margin-left: 2px;
+  color: var(--dsw-alias-label-secondary, #6b7280); font-size: 17px; line-height: 1; cursor: pointer;
+}
+.adstudio-modal-close:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-2, #f3f4f6); color: inherit; }
+.adstudio-modal-close:disabled { opacity: .4; cursor: default; }
 .adstudio-modal-head {
   display: flex; align-items: center; gap: 8px; padding: 10px 14px; flex: none;
   border-bottom: 1px solid var(--dsw-alias-border-l1, #e5e7eb); font-weight: 600;
@@ -286,7 +409,7 @@ window.__ModuleLoader__.load({
   border: 1px solid var(--dsw-alias-border-l1, #e5e7eb); border-radius: 6px;
 }
 .adstudio-picker {
-  display: flex; gap: 12px; min-height: 386px; width: 100%; box-sizing: border-box;
+  display: flex; gap: 12px; width: 100%; box-sizing: border-box;
 }
 .adstudio-picker-side {
   display: flex; flex-direction: column; gap: 3px; width: 164px; flex: 0 0 auto; box-sizing: border-box;
@@ -305,7 +428,7 @@ window.__ModuleLoader__.load({
 .adstudio-pickplace:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-2, #f3f4f6); }
 .adstudio-pickplace:disabled { opacity: .45; cursor: default; }
 .adstudio-picker-hint { font-size: 11px; line-height: 1.65; color: var(--dsw-alias-label-tertiary, #9ca3af); padding: 2px 8px; }
-.adstudio-picker-main { display: flex; flex-direction: column; gap: 9px; flex: 1 1 auto; min-width: 0; }
+.adstudio-picker-main { display: flex; flex-direction: column; gap: 9px; flex: 1 1 auto; min-width: 0; min-height: 0; }
 .adstudio-crumbs {
   display: flex; align-items: center; flex-wrap: wrap; gap: 1px; min-height: 30px; padding: 3px 4px;
   border: 1px solid var(--dsw-alias-border-l1, #e5e7eb); border-radius: 8px;
@@ -322,7 +445,7 @@ window.__ModuleLoader__.load({
 }
 .adstudio-picker-path { display: flex; gap: 6px; }
 .adstudio-picker-list {
-  display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-height: 224px; max-height: 336px;
+  display: flex; flex-direction: column; gap: 2px; flex: 0 0 auto; height: min(46vh, 340px); min-height: 150px;
   overflow: auto; padding: 5px; border: 1px solid var(--dsw-alias-border-l1, #e5e7eb); border-radius: 10px;
   background: var(--dsw-alias-bg-layer-1, #fff);
 }
@@ -360,7 +483,7 @@ window.__ModuleLoader__.load({
   font-size: 11.5px; color: var(--dsw-alias-label-secondary, #6b7280);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 58%;
 }
-.adstudio-empty, .adstudio-picker-loading {
+.adstudio-picker-empty, .adstudio-picker-loading {
   font-size: 12px; color: var(--dsw-alias-label-tertiary, #9ca3af); padding: 22px 10px; text-align: center;
 }
 .adstudio-picker-error {
@@ -467,7 +590,7 @@ window.__ModuleLoader__.load({
         var previous = document.activeElement
         var node = ref.current
         if (node) {
-          var first = node.querySelector('input, textarea, button:not([disabled])')
+          var first = node.querySelector('.adstudio-modal-body input, .adstudio-modal-body textarea, .adstudio-modal-body button:not([disabled])')
           if (first) first.focus()
           else node.focus()
         }
@@ -492,14 +615,18 @@ window.__ModuleLoader__.load({
         },
       },
         h('div', {
-          className: 'adstudio-modal' + (props.wide ? ' wide' : ''),
+          className: 'adstudio-modal' + (props.wide ? ' wide' : '') + (props.full ? ' full' : ''),
           role: 'dialog', 'aria-modal': 'true', 'aria-label': props.title, tabIndex: -1, ref: ref,
         },
           h('div', { className: 'adstudio-modal-head' }, props.title,
             h('span', { className: 'adstudio-spacer' }),
-            props.headExtra || null),
+            props.headExtra || null,
+            h('button', {
+              className: 'adstudio-modal-close', title: '关闭 (Esc)', 'aria-label': '关闭', disabled: Boolean(props.busy),
+              onClick: function () { if (!props.busy) props.onClose() },
+            }, '×')),
           h('div', { className: 'adstudio-modal-body', style: props.bodyStyle }, props.children),
-          h('div', { className: 'adstudio-modal-foot' }, props.footer),
+          props.footer ? h('div', { className: 'adstudio-modal-foot' }, props.footer) : null,
         ),
       )
     }
@@ -530,6 +657,20 @@ window.__ModuleLoader__.load({
         },
           h('span', null, projectLabel),
           h('span', { style: { flex: '0 0 auto' } }, '▾'),
+        ),
+        h('button', {
+          className: 'adstudio-btn',
+          onClick: props.onNewProject,
+          title: '选择父目录，新建一个项目文件夹',
+        }, '新建项目'),
+        h('div', { className: 'adstudio-viewseg', role: 'group', 'aria-label': '视图模式' },
+          [['split', '分栏', '左右分栏：源码 + 预览'], ['source', '源码', '只看源码'], ['preview', '预览', '只看预览']].map(function (item) {
+            return h('button', {
+              key: item[0], className: props.viewMode === item[0] ? 'on' : '',
+              title: item[2], 'aria-pressed': props.viewMode === item[0],
+              onClick: function () { if (props.onView) props.onView(item[0]) },
+            }, item[1])
+          }),
         ),
         h('button', {
           className: 'adstudio-btn adstudio-gitbtn',
@@ -566,10 +707,24 @@ window.__ModuleLoader__.load({
       var s = props.s
       var gutterRef = useRef(null)
       var areaRef = useRef(null)
+      var guard = useRef(0)
       var lines = useMemo(function () { return s.source.split('\n').length }, [s.source])
 
       var syncScroll = function () {
         if (gutterRef.current && areaRef.current) gutterRef.current.scrollTop = areaRef.current.scrollTop
+      }
+
+      var ratioOf = function (area) {
+        var max = area.scrollHeight - area.clientHeight
+        return max > 0 ? area.scrollTop / max : 0
+      }
+
+      var onScroll = function () {
+        var area = areaRef.current
+        if (!area) return
+        syncScroll()
+        if (guard.current > Date.now()) return
+        if (props.onRatio) props.onRatio(ratioOf(area))
       }
 
       var reportCursor = function (event) {
@@ -577,7 +732,146 @@ window.__ModuleLoader__.load({
         props.onCursor(area.selectionStart, area.selectionEnd)
       }
 
+      // 父组件通过 ref 调用：滚动同步（setRatio）和大纲跳转（jumpToLine，等价
+      // VS Code 里的 revealRange）。用 ref 是为了不把 textarea 的 DOM 控制权交给父层。
+      useEffect(function () {
+        if (!props.api) return
+        props.api.current = {
+          setRatio: function (ratio) {
+            var area = areaRef.current
+            if (!area) return
+            guard.current = Date.now() + 160
+            var max = area.scrollHeight - area.clientHeight
+            if (max > 0) area.scrollTop = Math.max(0, Math.min(1, ratio)) * max
+            syncScroll()
+          },
+          jumpToLine: function (line, column) {
+            var area = areaRef.current
+            if (!area) return
+            var rows = s.source.split('\n')
+            var offset = 0
+            for (var i = 0; i < line - 1 && i < rows.length; i += 1) offset += rows[i].length + 1
+            var target = Math.min(s.source.length, offset + Math.max(0, (column || 1) - 1))
+            area.focus()
+            area.setSelectionRange(target, target)
+            var lineHeight = 19.44
+            guard.current = Date.now() + 160
+            area.scrollTop = Math.max(0, (line - 1) * lineHeight - area.clientHeight / 3)
+            syncScroll()
+            if (props.onCursor) props.onCursor(target, target)
+          },
+        }
+        return function () { if (props.api) props.api.current = null }
+      })
+
+      var restore = function (start, end) {
+        requestAnimationFrame(function () {
+          var area = areaRef.current
+          if (!area) return
+          area.focus()
+          area.setSelectionRange(start, end)
+          if (props.onCursor) props.onCursor(start, end)
+        })
+      }
+
+      var replaceRange = function (start, end, text, selStart, selEnd) {
+        props.onSource(s.source.slice(0, start) + text + s.source.slice(end))
+        restore(selStart, selEnd)
+      }
+
+      var wrapSelection = function (mark, placeholder) {
+        var area = areaRef.current
+        if (!area) return
+        var start = area.selectionStart
+        var end = area.selectionEnd
+        var selected = s.source.slice(start, end)
+        var before = s.source.slice(Math.max(0, start - mark.length), start) === mark
+        var after = s.source.slice(end, end + mark.length) === mark
+        if (before && after && selected !== '') {
+          replaceRange(start - mark.length, end + mark.length, selected, start - mark.length, end - mark.length)
+          return
+        }
+        var inner = selected || placeholder || '文字'
+        replaceRange(start, end, mark + inner + mark, start + mark.length, start + mark.length + inner.length)
+      }
+
+      var lineBounds = function (start, end) {
+        var from = s.source.lastIndexOf('\n', start - 1) + 1
+        var to = s.source.indexOf('\n', end)
+        if (to === -1) to = s.source.length
+        return { from: from, to: to, text: s.source.slice(from, to) }
+      }
+
+      var prefixLines = function (prefix) {
+        var area = areaRef.current
+        if (!area) return
+        var bounds = lineBounds(area.selectionStart, area.selectionEnd)
+        var rows = bounds.text.split('\n')
+        var all = rows.every(function (row) { return row.trim() === '' || row.indexOf(prefix) === 0 })
+        var next = rows.map(function (row) {
+          if (row.trim() === '') return row
+          return all ? row.slice(prefix.length) : prefix + row
+        }).join('\n')
+        replaceRange(bounds.from, bounds.to, next, bounds.from, bounds.from + next.length)
+      }
+
+      var applyHeading = function (level) {
+        var area = areaRef.current
+        if (!area) return
+        var bounds = lineBounds(area.selectionStart, area.selectionEnd)
+        var body = bounds.text.replace(/^={1,6}[ \t]+/, '')
+        var next = level > 0 ? '='.repeat(level) + ' ' + body : body
+        replaceRange(bounds.from, bounds.to, next, bounds.from, bounds.from + next.length)
+      }
+
+      var insertLink = function () {
+        var area = areaRef.current
+        if (!area) return
+        var start = area.selectionStart
+        var end = area.selectionEnd
+        var label = s.source.slice(start, end) || '链接文字'
+        var url = 'https://example.com'
+        replaceRange(start, end, url + '[' + label + ']', start, start + url.length)
+      }
+
+      var insertTable = function () {
+        var area = areaRef.current
+        if (!area) return
+        var block = '|===\n| 列 1 | 列 2 | 列 3\n\n| 内容 | 内容 | 内容\n|==='
+        var start = area.selectionStart
+        var at = block.indexOf('列 1')
+        replaceRange(start, area.selectionEnd, block, start + at, start + at + 3)
+      }
+
+      var insertCodeBlock = function () {
+        var area = areaRef.current
+        if (!area) return
+        var head = '[source,java]\n----\n'
+        var block = head + '\n----'
+        var start = area.selectionStart
+        replaceRange(start, area.selectionEnd, block, start + head.length, start + head.length)
+      }
+
+      var currentLevel = useMemo(function () {
+        var cursor = props.cursor || { start: 0 }
+        var from = s.source.lastIndexOf('\n', cursor.start - 1) + 1
+        var to = s.source.indexOf('\n', cursor.start)
+        if (to === -1) to = s.source.length
+        var match = /^(={1,6})[ \t]+/.exec(s.source.slice(from, to))
+        return match ? match[1].length : 0
+      }, [s.source, props.cursor])
+
+      var renderFmt = function (item) {
+        return h('button', {
+          key: item.key, type: 'button', className: item.className || 'adstudio-fmt', title: item.title, 'aria-label': item.title,
+          onMouseDown: function (event) { event.preventDefault() },
+          onClick: item.run,
+        }, item.label)
+      }
+
       var onKeyDown = function (event) {
+        var meta = event.ctrlKey || event.metaKey
+        var key = String(event.key).toLowerCase()
         if (event.key === 'Tab') {
           event.preventDefault()
           var area = event.target
@@ -590,43 +884,182 @@ window.__ModuleLoader__.load({
           })
           return
         }
-        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+        if (meta && !event.shiftKey && key === 'b') {
+          event.preventDefault()
+          wrapSelection('*', '加粗文字')
+          return
+        }
+        if (meta && !event.shiftKey && key === 'i') {
+          event.preventDefault()
+          wrapSelection('_', '斜体文字')
+          return
+        }
+        if (meta && !event.shiftKey && key === 'm') {
+          event.preventDefault()
+          wrapSelection('`', '等宽文字')
+          return
+        }
+        if (meta && key === 's') {
           event.preventDefault()
           props.onSave()
         }
-        if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+        if (meta && event.key === 'Enter') {
           event.preventDefault()
           props.onRenderNow()
         }
       }
 
-      return h('div', { className: 'adstudio-editor-wrap' },
-        h(Gutter, { lines: lines, gutterRef: gutterRef }),
-        h('textarea', {
-          className: 'adstudio-textarea',
-          ref: areaRef,
-          value: s.source,
-          spellCheck: false,
-          wrap: 'off',
-          'aria-label': 'AsciiDoc 源码',
-          placeholder: '在这里写 AsciiDoc，右侧实时预览…',
-          onChange: function (event) { props.onSource(event.target.value) },
-          onSelect: reportCursor,
-          onKeyUp: reportCursor,
-          onClick: reportCursor,
-          onScroll: syncScroll,
-          onKeyDown: onKeyDown,
-        }),
+      return h('div', { className: 'adstudio-editor-col' },
+        h('div', { className: 'adstudio-formatbar' },
+          renderFmt({ key: 'bold', className: 'adstudio-fmt bold', label: 'B', title: '加粗：*文字*（Ctrl+B）', run: function () { wrapSelection('*', '加粗文字') } }),
+          renderFmt({ key: 'italic', className: 'adstudio-fmt italic', label: 'I', title: '斜体：_文字_（Ctrl+I）', run: function () { wrapSelection('_', '斜体文字') } }),
+          renderFmt({ key: 'mono', className: 'adstudio-fmt', label: 'M', title: '等宽代码：`文字`（Ctrl+M）', run: function () { wrapSelection('`', '等宽文字') } }),
+          h('span', { key: 'sep1', className: 'adstudio-fmt-sep' }),
+          h('select', {
+            key: 'heading', className: 'adstudio-fmt-select', title: '当前行的标题级别（AsciiDoc 用 = 号表示层级）',
+            value: String(currentLevel), 'aria-label': '标题级别',
+            onChange: function (event) { applyHeading(Number(event.target.value)) },
+          },
+            h('option', { key: '0', value: '0' }, '正文'),
+            h('option', { key: '1', value: '1' }, '= 标题'),
+            h('option', { key: '2', value: '2' }, '== 节'),
+            h('option', { key: '3', value: '3' }, '=== 小节'),
+            h('option', { key: '4', value: '4' }, '==== 小节4'),
+            h('option', { key: '5', value: '5' }, '===== 小节5'),
+            h('option', { key: '6', value: '6' }, '====== 小节6'),
+          ),
+          h('span', { key: 'sep2', className: 'adstudio-fmt-sep' }),
+          renderFmt({ key: 'bullet', label: '•', title: '无序列表：* 项目', run: function () { prefixLines('* ') } }),
+          renderFmt({ key: 'ordered', label: '1.', title: '有序列表：. 项目', run: function () { prefixLines('. ') } }),
+          h('span', { key: 'sep3', className: 'adstudio-fmt-sep' }),
+          renderFmt({ key: 'link', label: '🔗', title: '插入链接：https://[文字]', run: insertLink }),
+          renderFmt({ key: 'table', label: '▦', title: '插入表格骨架', run: insertTable }),
+          renderFmt({ key: 'code', label: '</>', title: '插入代码块', run: insertCodeBlock }),
+          renderFmt({ key: 'note', label: 'ⓘ', title: '插入提示块：NOTE: 文字', run: function () { prefixLines('NOTE: ') } }),
+          h('span', { key: 'fmt-grow', className: 'adstudio-spacer' }),
+          h('button', {
+            key: 'cheat', type: 'button', className: 'adstudio-fmt', title: 'AsciiDoc 语法速查',
+            onClick: props.onCheat,
+          }, '语法速查'),
+        ),
+        h('div', { className: 'adstudio-editor-wrap' },
+          h(Gutter, { lines: lines, gutterRef: gutterRef }),
+          h('textarea', {
+            className: 'adstudio-textarea',
+            ref: areaRef,
+            value: s.source,
+            spellCheck: false,
+            wrap: 'off',
+            'aria-label': 'AsciiDoc 源码',
+            placeholder: '在这里写 AsciiDoc，右侧实时预览…',
+            onChange: function (event) { props.onSource(event.target.value) },
+            onSelect: reportCursor,
+            onKeyUp: reportCursor,
+            onClick: reportCursor,
+            onScroll: onScroll,
+            onKeyDown: onKeyDown,
+          }),
+        ),
       )
     }
 
     function Preview(props) {
       var s = props.s
       var srcDoc = s.html || ''
+      var frameRef = useRef(null)
+      var guard = useRef(0)
+      var ratioRef = useRef(0)
+
+      var frameDoc = function () {
+        var frame = frameRef.current
+        if (!frame) return null
+        try { return frame.contentDocument || (frame.contentWindow && frame.contentWindow.document) || null } catch (e) { return null }
+      }
+
+      var cleanupStyle = function (doc) {
+        try {
+          if (!doc || !doc.createElement) return
+          if (doc.getElementById('adstudio-sync-style')) return
+          var style = doc.createElement('style')
+          style.id = 'adstudio-sync-style'
+          style.textContent = '.adstudio-active-heading { outline: 2px solid rgba(65,118,230,.8); outline-offset: 5px; border-radius: 2px; background: rgba(65,118,230,.06); }'
+          if (doc.head) doc.head.appendChild(style)
+          else if (doc.documentElement) doc.documentElement.appendChild(style)
+        } catch (e) { /* 跨域/沙箱环境忽略 */ }
+      }
+
+      var highlight = function (index) {
+        var doc = frameDoc()
+        if (!doc) return
+        cleanupStyle(doc)
+        var nodes = doc.querySelectorAll('h1, h2, h3, h4, h5, h6')
+        for (var i = 0; i < nodes.length; i += 1) nodes[i].classList.remove('adstudio-active-heading')
+        if (index >= 0 && nodes[index]) nodes[index].classList.add('adstudio-active-heading')
+      }
+
+      var ratioOf = function () {
+        var frame = frameRef.current
+        var win = frame && frame.contentWindow
+        var doc = frameDoc()
+        if (!win || !doc || !doc.documentElement) return 0
+        var max = doc.documentElement.scrollHeight - win.innerHeight
+        return max > 0 ? win.pageYOffset / max : 0
+      }
+
+      // 父组件通过 ref 控制预览：滚动同步与当前章节高亮。
+      useEffect(function () {
+        if (!props.api) return
+        props.api.current = {
+          setRatio: function (ratio) {
+            var frame = frameRef.current
+            var win = frame && frame.contentWindow
+            var doc = frameDoc()
+            if (!win || !doc || !doc.documentElement) return
+            guard.current = Date.now() + 160
+            var max = doc.documentElement.scrollHeight - win.innerHeight
+            if (max > 0) win.scrollTo(0, Math.max(0, Math.min(1, ratio)) * max)
+          },
+          highlight: highlight,
+          ratio: ratioOf,
+        }
+        return function () { if (props.api) props.api.current = null }
+      })
+
+      useEffect(function () {
+        highlight(typeof props.activeHeading === 'number' ? props.activeHeading : -1)
+      }, [props.activeHeading, srcDoc])
+
+      var onLoad = function () {
+        var frame = frameRef.current
+        var win = frame && frame.contentWindow
+        var doc = frameDoc()
+        if (!win || !doc) return
+        cleanupStyle(doc)
+        try {
+          var max = doc.documentElement ? doc.documentElement.scrollHeight - win.innerHeight : 0
+          if (max > 0 && ratioRef.current > 0) {
+            guard.current = Date.now() + 160
+            win.scrollTo(0, ratioRef.current * max)
+          }
+        } catch (e) { /* ignore */ }
+        highlight(typeof props.activeHeading === 'number' ? props.activeHeading : -1)
+        win.addEventListener('scroll', function () {
+          var next = ratioOf()
+          ratioRef.current = next
+          if (guard.current > Date.now()) return
+          if (props.onRatio) props.onRatio(next)
+        }, { passive: true })
+      }
+
       return h('div', { className: 'adstudio-pane preview', style: { flex: '1 1 auto', width: s.previewWidth + '%' } },
         h('div', { className: 'adstudio-panehead' },
           h('span', null, '预览'),
           h('span', { className: 'adstudio-spacer' }),
+          h('button', {
+            className: 'adstudio-navbtn' + (s.syncScroll ? ' on' : ''),
+            onClick: props.onToggleSync,
+            title: s.syncScroll ? '源码与预览正在同步滚动，点击关闭' : '点击开启源码与预览同步滚动',
+          }, '同步滚动'),
           s.rendering ? h('span', { className: 'adstudio-chip' }, h('span', { className: 'adstudio-spin' }), ' 渲染中') : null,
           s.lastRenderMs != null ? h('span', { className: 'adstudio-chip' }, s.lastRenderMs + ' ms') : null,
           s.pdfName ? h('a', {
@@ -637,7 +1070,11 @@ window.__ModuleLoader__.load({
         ),
         h('div', { className: 'adstudio-previewwrap' },
           srcDoc
-            ? h('iframe', { title: 'AsciiDoc 预览', srcDoc: srcDoc, sandbox: 'allow-popups allow-popups-to-escape-sandbox' })
+            ? h('iframe', {
+              title: 'AsciiDoc 预览', srcDoc: srcDoc, ref: frameRef,
+              sandbox: 'allow-same-origin allow-popups allow-popups-to-escape-sandbox',
+              onLoad: onLoad,
+            })
             : h('div', { className: 'adstudio-empty' },
               h('div', null, s.rendering ? '正在渲染…' : '预览区域'),
               h('div', null, '在左侧输入 AsciiDoc 内容即可实时看到排版结果')),
@@ -652,6 +1089,62 @@ window.__ModuleLoader__.load({
         s.warnings.length > 0 ? h('div', { className: 'adstudio-warn' }, s.warnings.map(function (warning, index) {
           return h('div', { key: index }, '• ' + warning)
         })) : null,
+      )
+    }
+
+    function Outline(props) {
+      var items = props.headings || []
+      return h('div', { className: 'adstudio-tree' },
+        h('div', { className: 'adstudio-treehead' },
+          h('span', { className: 'adstudio-treehead-title' }, '文档大纲'),
+          h('button', { className: 'adstudio-treebtn', title: '收起大纲', onClick: props.onClose }, '×')),
+        items.length === 0
+          ? h('div', { className: 'adstudio-outline-empty' }, '还没有标题。用 = / == / === 开头写章节，大纲会随输入自动更新。')
+          : h('div', { className: 'adstudio-outline' }, items.map(function (item, index) {
+            return h('button', {
+              key: String(index), className: 'adstudio-outline-item' + (index === props.active ? ' on' : ''),
+              title: item.text + '（第 ' + (item.line + 1) + ' 行）',
+              style: { paddingLeft: (6 + (item.level - 1) * 12) + 'px' },
+              onClick: function () { props.onJump(item.line + 1) },
+            },
+              h('span', { className: 'adstudio-outline-level' }, 'H' + item.level),
+              h('span', { className: 'adstudio-outline-text' }, item.text),
+            )
+          })),
+      )
+    }
+
+    var CHEAT_ROWS = [
+      ['标题', '= 文档标题 / == 一级节 / === 二级节', '用 = 的个数表示层级，第一行通常写文档标题'],
+      ['加粗 / 斜体 / 等宽', '*加粗*  _斜体_  `等宽`', '也可以用 Ctrl+B / Ctrl+I / Ctrl+M'],
+      ['无序 / 有序列表', '* 第一项    . 第一步', '行首写 * 或 . 即可，支持多级嵌套'],
+      ['链接', 'https://example.com[链接文字]', '方括号里写显示文字'],
+      ['图片', 'image::图片.png[说明,400]', '路径相对当前文档；支持 PNG/JPG/SVG'],
+      ['表格', '|===\n| 列 1 | 列 2\n| 内容 | 内容\n|===', '用 | 分隔单元格，[cols="2,1,3",options="header"] 控制列宽'],
+      ['源代码块', '[source,json]\n----\n{}\n----', '方括号里写语言名，PDF 与预览都会高亮'],
+      ['提示块', 'NOTE: 说明文字', '还有 TIP / IMPORTANT / WARNING / CAUTION'],
+      ['Kroki 图', '[mermaid]\n----\nflowchart LR\n A --> B\n----', '支持 mermaid / plantuml / graphviz 等，走设置里的 Kroki 服务'],
+      ['draw.io 图', '[drawio]\n----\n<mxGraphModel…>\n----', '点左侧「+ draw.io 图」在服务器上画好插入，或粘贴导出的 XML'],
+      ['文档属性', ':toc:\n:toclevels: 2\n:sectnums:', '放在标题下方，控制目录与章节编号'],
+      ['注释', '// 单行注释   //// 块注释 ////', '注释不会出现在预览和 PDF 里'],
+    ]
+
+    function CheatDialog(props) {
+      var groups = []
+      CHEAT_ROWS.forEach(function (row) {
+        groups.push(h('div', { key: 'g' + groups.length, className: 'adstudio-cheat-row' },
+          h('code', { className: 'adstudio-cheat-code' }, row[1]),
+          h('span', { className: 'adstudio-cheat-desc' }, h('strong', null, row[0] + '：'), row[2]),
+        ))
+      })
+      return h(Modal, {
+        title: 'AsciiDoc 语法速查',
+        wide: true,
+        onClose: props.onClose,
+        footer: [h('button', { key: 'close', className: 'adstudio-btn primary', onClick: props.onClose }, '知道了')],
+      },
+        h('div', { className: 'adstudio-hint' }, '和 VS Code 的 AsciiDoc 扩展一样，全部用纯文本语法，右侧实时预览；左边工具条可以一键插入常用结构。'),
+        h('div', { className: 'adstudio-cheat' }, groups),
       )
     }
 
@@ -791,6 +1284,7 @@ window.__ModuleLoader__.load({
       return h(Modal, {
         title: 'PDF 预览',
         wide: true,
+        full: true,
         onClose: props.onClose,
         bodyStyle: { padding: '0', gap: '0' },
         headExtra: h('span', { className: 'adstudio-hint' }, s.pdfName + (s.pdfBytes ? ' · ' + Math.round(s.pdfBytes / 1024) + ' KB' : '')),
@@ -982,36 +1476,214 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function SaveAsDialog(props) {
-      var draft = useState(props.initialPath || 'docs/未命名.adoc')
-      var error = useState('')
-      var path = draft[0]
+    function asAdocName(value) {
+      var name = String(value || '').trim().replace(/\\/g, '/').replace(/^\/+/, '')
+      if (name === '') return ''
+      if (/(^|\/)\.\.(\/|$)/.test(name)) return ''
+      if (!/\.(adoc|asciidoc|ad)$/i.test(name)) name += '.adoc'
+      return name
+    }
+
+    function joinPath(dir, name) {
+      return String(dir || '').replace(/\/+$/, '') + '/' + name
+    }
+
+    function SaveDialog(props) {
+      var stageState = useState('browse')
+      var dirState = useState(props.initialDir || '')
+      var nameState = useState(props.initialName || '未命名.adoc')
+      var errorState = useState('')
+      var stage = stageState[0]
+      var dir = dirState[0]
+      var name = nameState[0]
       var submit = function () {
-        var target = ensureAdocPath(path)
-        if (target === '') {
-          error[1]('请输入文件名，例如 docs/需求文档.adoc。')
-          return
-        }
-        props.onSave(target)
+        var target = asAdocName(name)
+        if (target === '') { errorState[1]('请输入文件名，例如 需求文档.adoc。'); return }
+        if (!dir) { errorState[1]('请先选择保存目录。'); return }
+        props.onConfirm(dir, target)
+      }
+      if (stage === 'browse') {
+        return h(Modal, {
+          title: props.mode === 'new' ? '新建文档：选择保存位置' : '选择保存位置',
+          wide: true,
+          onClose: props.onClose,
+          headExtra: h('span', { className: 'adstudio-hint' }, '先选目录，下一步填文件名'),
+        },
+          h(DirBrowser, {
+            workspaceRoot: props.workspaceRoot,
+            initialPath: dir || props.workspaceRoot || '',
+            selectLabel: '保存到这个目录',
+            onCancel: props.onClose,
+            onSelect: function (selected) { dirState[1](selected); stageState[1]('name') },
+          }),
+        )
       }
       return h(Modal, {
-        title: '另存为',
+        title: props.mode === 'new' ? '新建文档' : '另存为',
+        onClose: props.onClose,
+        footer: [
+          h('button', { key: 'back', className: 'adstudio-btn', onClick: function () { stageState[1]('browse') } }, '换个目录'),
+          h('button', { key: 'cancel', className: 'adstudio-btn', onClick: props.onClose }, '取消'),
+          h('button', { key: 'go', className: 'adstudio-btn primary', onClick: submit }, props.mode === 'new' ? '创建并编辑' : '保存'),
+        ],
+      },
+        h('div', { className: 'adstudio-label' }, '保存目录'),
+        h('div', { className: 'adstudio-save-dir' }, h('span', { className: 'adstudio-save-dir-path', title: dir }, dir || '（未选择）')),
+        h('div', { className: 'adstudio-label' }, '文件名'),
+        h('input', {
+          className: 'adstudio-input', value: name, autoFocus: true, spellCheck: false, placeholder: '需求文档.adoc',
+          onChange: function (event) { nameState[1](event.target.value) },
+          onKeyDown: function (event) { if (event.key === 'Enter') submit() },
+        }),
+        h('div', { className: 'adstudio-hint' }, props.mode === 'new'
+          ? '会立即创建这个文件并开始编辑，之后的修改按「自动保存」间隔静默写回。'
+          : '扩展名不是 .adoc/.asciidoc/.ad 时自动补 .adoc。'),
+        errorState[0] ? h('div', { className: 'adstudio-warn', style: { border: '1px solid var(--dsw-alias-state-error-secondary, #f3c2bf)', borderRadius: '6px' } }, errorState[0]) : null,
+      )
+    }
+
+    function ConfirmDialog(props) {
+      return h(Modal, {
+        title: props.title,
         onClose: props.onClose,
         footer: [
           h('button', { key: 'cancel', className: 'adstudio-btn', onClick: props.onClose }, '取消'),
-          h('button', { key: 'save', className: 'adstudio-btn primary', onClick: submit }, '保存'),
+          h('button', { key: 'ok', className: 'adstudio-btn primary', onClick: props.onOk }, props.okLabel || '确定'),
+        ],
+      }, h('div', { className: 'adstudio-hint' }, props.text))
+    }
+
+    function TreeFolder(props) {
+      var openState = useState(props.depth < 1)
+      var dataState = useState(null)
+      var errorState = useState('')
+      var open = openState[0]
+      var data = dataState[0]
+      var error = errorState[0]
+      var loadingRef = useRef(false)
+      var load = function () {
+        if (loadingRef.current) return
+        loadingRef.current = true
+        api('/fs/list?path=' + enc(props.path)).then(function (result) {
+          loadingRef.current = false
+          dataState[1](result)
+        }).catch(function (err) {
+          loadingRef.current = false
+          errorState[1](errText(err))
+        })
+      }
+      useEffect(function () {
+        if (open && !data && !error) load()
+      }, [open, data, error])
+      var toggle = function () {
+        openState[1](!open)
+      }
+      var dirs = data && Array.isArray(data.dirs) ? data.dirs.filter(function (dir) { return !dir.name.startsWith('.') }) : []
+      var files = data && Array.isArray(data.files) ? data.files : []
+      return h('div', { className: 'adstudio-treegroup' },
+        h('div', {
+          className: 'adstudio-treenode', title: props.path,
+          onClick: toggle,
+        },
+          h('span', { className: 'adstudio-treecaret' }, open ? '▾' : '▸'),
+          h('span', { className: 'adstudio-treeicon' }, '📁'),
+          h('span', { className: 'adstudio-treelabel' }, props.name)),
+        open ? h('div', { className: 'adstudio-treechildren' },
+          error ? h('div', { className: 'adstudio-treehint' }, error) : null,
+          !data && !error ? h('div', { className: 'adstudio-treehint' }, '加载中…') : null,
+          data && dirs.length === 0 && files.length === 0 ? h('div', { className: 'adstudio-treehint' }, '空目录') : null,
+          dirs.map(function (dir) {
+            return h(TreeFolder, { key: dir.path, path: dir.path, name: dir.name, depth: props.depth + 1, activePath: props.activePath, onOpen: props.onOpen })
+          }),
+          files.map(function (file) {
+            var active = props.activePath && props.activePath === file.path
+            return h('div', {
+              key: file.path, className: 'adstudio-treenode' + (active ? ' active' : ''), title: file.path,
+              onClick: function () { props.onOpen(file.path) },
+            },
+              h('span', { className: 'adstudio-treecaret' }, ''),
+              h('span', { className: 'adstudio-treeicon' }, '📄'),
+              h('span', { className: 'adstudio-treelabel' }, file.name))
+          }),
+        ) : null,
+      )
+    }
+
+    function ProjectTree(props) {
+      var root = String(props.root || '').replace(/\/+$/, '')
+      var name = root.split('/').filter(Boolean).pop() || root || '项目'
+      return h('div', { className: 'adstudio-tree' },
+        h('div', { className: 'adstudio-treehead' },
+          h('span', { className: 'adstudio-treehead-title' }, '项目目录'),
+          h('button', { className: 'adstudio-treebtn', title: '收起目录', onClick: props.onClose }, '×')),
+        h('div', { className: 'adstudio-treehint', style: { paddingBottom: '2px' }, title: root }, root),
+        h(TreeFolder, { path: root, name: name, depth: 0, activePath: props.activePath, onOpen: props.onOpen }),
+      )
+    }
+
+    function SaveDialog(props) {
+      var stageState = useState('browse')
+      var dirState = useState(props.initialDir || '')
+      var nameState = useState(props.initialName || '未命名.adoc')
+      var errorState = useState('')
+      var stage = stageState[0]
+      var dir = dirState[0]
+      var name = nameState[0]
+      var submit = function () {
+        var target = asAdocName(name)
+        if (target === '') { errorState[1]('请输入文件名，例如 需求文档.adoc。'); return }
+        if (!dir) { errorState[1]('请先选择保存目录。'); return }
+        props.onConfirm(dir, target)
+      }
+      if (stage === 'browse') {
+        return h(Modal, {
+          title: props.mode === 'new' ? '新建文档：选择保存位置' : '选择保存位置',
+          wide: true,
+          onClose: props.onClose,
+          headExtra: h('span', { className: 'adstudio-hint' }, '先选目录，下一步填文件名'),
+        },
+          h(DirBrowser, {
+            workspaceRoot: props.workspaceRoot,
+            initialPath: dir || props.workspaceRoot || '',
+            selectLabel: '保存到这个目录',
+            onCancel: props.onClose,
+            onSelect: function (selected) { dirState[1](selected); stageState[1]('name') },
+          }),
+        )
+      }
+      return h(Modal, {
+        title: props.mode === 'new' ? '新建文档' : '另存为',
+        onClose: props.onClose,
+        footer: [
+          h('button', { key: 'back', className: 'adstudio-btn', onClick: function () { stageState[1]('browse') } }, '换个目录'),
+          h('button', { key: 'cancel', className: 'adstudio-btn', onClick: props.onClose }, '取消'),
+          h('button', { key: 'go', className: 'adstudio-btn primary', onClick: submit }, props.mode === 'new' ? '创建并编辑' : '保存'),
         ],
       },
-        h('div', { className: 'adstudio-label' }, props.projectRoot ? '保存到项目内的路径（相对项目根目录）' : '保存到工作区内的路径（相对工作区）'),
+        h('div', { className: 'adstudio-label' }, '保存目录'),
+        h('div', { className: 'adstudio-save-dir' }, h('span', { className: 'adstudio-save-dir-path', title: dir }, dir || '（未选择）')),
+        h('div', { className: 'adstudio-label' }, '文件名'),
         h('input', {
-          className: 'adstudio-input', value: path, autoFocus: true, spellCheck: false,
-          placeholder: 'docs/需求文档.adoc',
-          onChange: function (event) { draft[1](event.target.value) },
+          className: 'adstudio-input', value: name, autoFocus: true, spellCheck: false, placeholder: '需求文档.adoc',
+          onChange: function (event) { nameState[1](event.target.value) },
           onKeyDown: function (event) { if (event.key === 'Enter') submit() },
         }),
-        h('div', { className: 'adstudio-hint' }, props.projectRoot ? '项目根目录：' + props.projectRoot : '不需要写扩展名时自动补 .adoc；目录不存在会自动创建。'),
-        error[0] ? h('div', { className: 'adstudio-warn', style: { border: '1px solid var(--dsw-alias-state-error-secondary, #f3c2bf)', borderRadius: '6px' } }, error[0]) : null,
+        h('div', { className: 'adstudio-hint' }, props.mode === 'new'
+          ? '会立即创建这个文件并开始编辑，之后的修改按「自动保存」间隔静默写回。'
+          : '扩展名不是 .adoc/.asciidoc/.ad 时自动补 .adoc。'),
+        errorState[0] ? h('div', { className: 'adstudio-warn', style: { border: '1px solid var(--dsw-alias-state-error-secondary, #f3c2bf)', borderRadius: '6px' } }, errorState[0]) : null,
       )
+    }
+
+    function ConfirmDialog(props) {
+      return h(Modal, {
+        title: props.title,
+        onClose: props.onClose,
+        footer: [
+          h('button', { key: 'cancel', className: 'adstudio-btn', onClick: props.onClose }, '取消'),
+          h('button', { key: 'ok', className: 'adstudio-btn primary', onClick: props.onOk }, props.okLabel || '确定'),
+        ],
+      }, h('div', { className: 'adstudio-hint' }, props.text))
     }
 
     function ConflictDialog(props) {
@@ -1088,7 +1760,7 @@ window.__ModuleLoader__.load({
           st.error ? h('div', { className: 'adstudio-picker-error' }, st.error) : null,
           h('div', { className: 'adstudio-picker-list' },
             st.loading ? h('div', { className: 'adstudio-picker-loading' }, '正在读取目录…') : null,
-            !st.loading && dirs.length === 0 ? h('div', { className: 'adstudio-empty' }, '这个目录下没有子目录') : null,
+            !st.loading && dirs.length === 0 ? h('div', { className: 'adstudio-picker-empty' }, '这个目录下没有子目录') : null,
             st.loading ? null : dirs.map(function (dir) {
               var on = selected === dir.path
               return h('div', {
@@ -1411,6 +2083,7 @@ window.__ModuleLoader__.load({
       return h(Modal, {
         title: '插入 draw.io 图',
         wide: true,
+        full: true,
         onClose: props.onClose,
         bodyStyle: { padding: '0', gap: '0' },
         headExtra: h('span', { className: 'adstudio-hint', title: 'draw.io 服务器' }, base),
@@ -1513,11 +2186,23 @@ window.__ModuleLoader__.load({
       var uiState = useState({
         aiOpen: false, aiBusy: false, aiChars: 0, aiText: '', aiError: '', aiProvider: '', aiModel: '',
         pdfOpen: false, pdfBusy: false, settingsOpen: false, openOpen: false, saveAsOpen: false,
-        projectMenu: false, projectModal: '', gitOpen: false,
+        projectMenu: false, projectModal: '', gitOpen: false, confirmNew: false,
+        saveMode: 'save', saveInitDir: '', saveInitName: '', treeOpen: false, outlineOpen: false, treeRefresh: 0,
         widthPct: 48, cursor: { start: 0, end: 0 }, dragging: false, drawioOpen: false,
+        viewMode: 'split', syncScroll: readSyncScroll(), cheatOpen: false,
       })
       var ui = uiState[0]
       var setUi = uiState[1]
+
+      // 大纲与光标所在章节：和 VS Code AsciiDoc 插件一样，用源码里的标题行判断，
+      // 光标在第几行，右侧就高亮第几个标题。
+      var headings = useMemo(function () { return parseHeadings(doc.source) }, [doc.source])
+      var cursorLine = useMemo(function () {
+        return doc.source.slice(0, ui.cursor.start).split('\n').length - 1
+      }, [doc.source, ui.cursor.start])
+      var activeHeading = useMemo(function () { return headingIndexForLine(headings, cursorLine) }, [headings, cursorLine])
+      var editorApi = useRef(null)
+      var previewApi = useRef(null)
 
       var pdfState = useState({ url: '', name: '', bytes: 0, warnings: [] })
       var pdf = pdfState[0]
@@ -1578,7 +2263,7 @@ window.__ModuleLoader__.load({
             homeDir: info.homeDir || '',
             git: Boolean(info.git),
           })
-          fetch(BASE + '/models', { credentials: 'same-origin' }).then(function (res) {
+          fetch(API + '/models', { credentials: 'same-origin' }).then(function (res) {
             if (res.status === 404) {
               showToast('宿主插件还是旧版本：项目、Git、模型选择等新接口会返回 404。请重启 dsh web 进程后再刷新页面。', 'warn', null, null, 12000)
             }
@@ -1794,44 +2479,104 @@ window.__ModuleLoader__.load({
       }
 
       var saveTo = useCallback(function (path, options) {
-        var force = options && options.force
+        var opts = options || {}
+        var content = typeof opts.content === 'string' ? opts.content : doc.source
+        var root = opts.root !== undefined ? opts.root : doc.root
         var payload = {
           path: path,
-          content: doc.source,
-          expectedVersion: force ? null : doc.version,
+          content: content,
+          expectedVersion: opts.force ? null : doc.version,
         }
-        if (doc.root) payload.root = doc.root
+        if (root) payload.root = root
         postJson('/save', payload).then(function (result) {
           if (!mounted.current) return
           setDoc(function (prev) {
             return Object.assign({}, prev, {
               filePath: result.path || path,
-              root: result.root || prev.root,
+              root: result.root || root || prev.root,
               version: result.version ? String(result.version) : null,
             })
           })
-          setBaseline(doc.source)
-          setUi(function (prev) { return Object.assign({}, prev, { saveAsOpen: false }) })
+          setBaseline(content)
+          setUi(function (prev) { return Object.assign({}, prev, { saveAsOpen: false, treeRefresh: prev.treeRefresh + 1 }) })
           setConflict(null)
           refreshGit()
-          showToast('已保存 ' + (result.path || path), 'ok')
+          var label = result.path || path
+          if (root && label.indexOf(root) === 0) label = label.slice(root.length).replace(/^\/+/, '')
+          showToast(opts.created ? '已新建 ' + label : '已保存 ' + label, 'ok')
         }).catch(function (err) {
           if (!mounted.current) return
           if (err && err.code === 'FS_STALE_VERSION') {
-            setConflict({ path: path, content: doc.source })
+            setConflict({ path: path, content: content })
             return
           }
           showToast('保存失败：' + String(err && err.message ? err.message : err), 'error')
         })
       }, [doc.source, doc.root, doc.version, showToast, refreshGit])
 
+      var openSaveDialog = useCallback(function (mode) {
+        var filePath = doc.filePath || ''
+        var baseDir = ''
+        if (filePath && filePath.charAt(0) === '/') baseDir = filePath.slice(0, filePath.lastIndexOf('/')) || '/'
+        else if (doc.root) baseDir = doc.root
+        else if (project.root) baseDir = project.root
+        else baseDir = engine.workspaceRoot || ''
+        var initName = (mode !== 'new' && filePath) ? filePath.split('/').pop() : '未命名.adoc'
+        setUi(function (prev) {
+          return Object.assign({}, prev, { saveAsOpen: true, saveMode: mode, saveInitDir: baseDir, saveInitName: initName })
+        })
+      }, [doc.filePath, doc.root, project.root, engine.workspaceRoot])
+
+      var requestNewDocument = function () {
+        if (dirty) {
+          setUi(function (prev) { return Object.assign({}, prev, { confirmNew: true }) })
+          return
+        }
+        openSaveDialog('new')
+      }
+
+      var confirmSaveLocation = function (dir, name) {
+        var abs = joinPath(dir, name)
+        var base = doc.root || project.root || ''
+        var workspace = engine.workspaceRoot || ''
+        var root = ''
+        var target = abs
+        if (base && abs.indexOf(base + '/') === 0) {
+          root = base
+          target = abs.slice(base.length + 1)
+        } else if (workspace && abs.indexOf(workspace + '/') === 0) {
+          root = ''
+          target = abs.slice(workspace.length + 1)
+        } else {
+          root = dir
+        }
+        var mode = ui.saveMode
+        setUi(function (prev) { return Object.assign({}, prev, { saveAsOpen: false }) })
+        if (mode === 'new') {
+          setDoc({ source: '', filePath: target, root: root, version: null })
+          setBaseline('')
+          saveTo(target, { force: true, content: '', root: root, created: true })
+        } else {
+          saveTo(target, { force: true, root: root })
+        }
+      }
+
+      var openFromTree = function (path) {
+        postJson('/open', { path: path, root: doc.root || project.root || '' }).then(function (result) {
+          if (!mounted.current) return
+          openFile({ path: result.path, content: result.content, mtimeMs: result.mtimeMs, root: result.root })
+        }).catch(function (err) {
+          showToast('打开失败：' + errText(err), 'error')
+        })
+      }
+
       var saveFile = useCallback(function () {
         if (!doc.filePath) {
-          setUi(function (prev) { return Object.assign({}, prev, { saveAsOpen: true }) })
+          openSaveDialog('save')
           return
         }
         saveTo(doc.filePath)
-      }, [doc.filePath, saveTo])
+      }, [doc.filePath, saveTo, openSaveDialog])
 
       var autoRef = useRef({ saving: false })
       var autoSavedState = useState(0)
@@ -2011,6 +2756,43 @@ window.__ModuleLoader__.load({
         }
       }
 
+      var setView = function (mode) {
+        setUi(function (prev) { return Object.assign({}, prev, { viewMode: mode }) })
+      }
+
+      var toggleTree = function () {
+        setUi(function (prev) { return Object.assign({}, prev, { treeOpen: !prev.treeOpen, outlineOpen: false }) })
+      }
+
+      var toggleOutline = function () {
+        setUi(function (prev) { return Object.assign({}, prev, { outlineOpen: !prev.outlineOpen, treeOpen: false }) })
+      }
+
+      var toggleSync = function () {
+        setUi(function (prev) {
+          var next = !prev.syncScroll
+          try { localStorage.setItem('adstudio:sync:v1', next ? '1' : '0') } catch (e) { /* ignore */ }
+          return Object.assign({}, prev, { syncScroll: next })
+        })
+      }
+
+      var ratioFromEditor = function (ratio) {
+        if (!ui.syncScroll) return
+        var api = previewApi.current
+        if (api && api.setRatio) api.setRatio(ratio)
+      }
+
+      var ratioFromPreview = function (ratio) {
+        if (!ui.syncScroll) return
+        var api = editorApi.current
+        if (api && api.setRatio) api.setRatio(ratio)
+      }
+
+      var jumpToHeading = function (line) {
+        var api = editorApi.current
+        if (api && api.jumpToLine) api.jumpToLine(line, 1)
+      }
+
       var displayPath = doc.filePath || ''
       if (doc.root && displayPath.indexOf(doc.root) === 0) {
         displayPath = displayPath.slice(doc.root.length).replace(/^\/+/, '') || '.'
@@ -2024,16 +2806,15 @@ window.__ModuleLoader__.load({
             source: doc.source, pdfBusy: ui.pdfBusy, dirty: dirty,
             projectRoot: project.root, projectName: project.name, git: git,
           },
-          onNew: function () {
-            if (dirty && !window.confirm('新建文档会清空当前未保存的内容，继续？')) return
-            setDoc({ source: '', filePath: '', root: doc.root, version: null })
-            setBaseline('')
-          },
+          onNew: function () { requestNewDocument() },
+          onNewProject: function () { setUi(function (prev) { return Object.assign({}, prev, { projectModal: 'new' }) }) },
           onOpen: function () { setUi(function (prev) { return Object.assign({}, prev, { openOpen: true }) }) },
           onSave: saveFile,
-          onSaveAs: function () {
-            setUi(function (prev) { return Object.assign({}, prev, { saveAsOpen: true }) })
-          },
+          onSaveAs: function () { openSaveDialog('save') },
+          onToggleTree: toggleTree,
+          treeOpen: ui.treeOpen,
+          viewMode: ui.viewMode,
+          onView: setView,
           onAi: function () {
             loadModels()
             setUi(function (prev) { return Object.assign({}, prev, { aiOpen: true, aiError: '', aiText: '' }) })
@@ -2044,7 +2825,11 @@ window.__ModuleLoader__.load({
           onSettings: function () { setUi(function (prev) { return Object.assign({}, prev, { settingsOpen: true }) }) },
         }),
         h('div', { className: 'adstudio-body' },
-          h('div', { className: 'adstudio-pane editor', style: { flex: '0 0 ' + ui.widthPct + '%', width: ui.widthPct + '%' } },
+          ui.viewMode === 'preview' ? null : h('div', {
+            key: 'editor',
+            className: 'adstudio-pane editor',
+            style: ui.viewMode === 'source' ? { flex: '1 1 auto' } : { flex: '0 0 ' + ui.widthPct + '%', width: ui.widthPct + '%' },
+          },
             h('div', { className: 'adstudio-panehead' },
               h('span', null, '源码'),
               h('button', {
@@ -2053,17 +2838,49 @@ window.__ModuleLoader__.load({
                 title: '打开 draw.io 画图，保存后插入到当前光标位置',
               }, '+ draw.io 图'),
               h('span', { className: 'adstudio-spacer' }),
-              h('span', { className: 'adstudio-hint' }, 'AsciiDoc · Ctrl+S 保存 · Ctrl+Enter 刷新'),
+              h('span', { className: 'adstudio-nav' },
+                h('button', {
+                  className: 'adstudio-navbtn' + (ui.treeOpen ? ' on' : ''),
+                  onClick: toggleTree,
+                  title: '显示/隐藏项目目录树（当前项目或文档所在目录的结构）',
+                }, ui.treeOpen ? '收起目录' : '目录'),
+                h('button', {
+                  className: 'adstudio-navbtn' + (ui.outlineOpen ? ' on' : ''),
+                  onClick: toggleOutline,
+                  title: '显示/隐藏文档大纲（按标题层级，点击跳转）',
+                }, ui.outlineOpen ? '收起大纲' : '大纲'),
+              ),
+              h('span', { className: 'adstudio-hint' }, 'Ctrl+S 保存 · Ctrl+Enter 刷新 · Ctrl+B/I/M 格式'),
             ),
-            h(Editor, {
-              s: { source: doc.source },
-              onSource: setSource,
-              onCursor: reportCursor,
-              onSave: saveFile,
-              onRenderNow: function () { requestRender(doc.source) },
-            }),
+            h('div', { className: 'adstudio-editor-main' },
+              ui.treeOpen && (doc.root || project.root) ? h(ProjectTree, {
+                root: doc.root || project.root,
+                activePath: doc.filePath,
+                refresh: ui.treeRefresh,
+                onOpen: function (path) { openFromTree(path) },
+                onClose: function () { setUi(function (prev) { return Object.assign({}, prev, { treeOpen: false }) }) },
+              }) : null,
+              ui.outlineOpen ? h(Outline, {
+                headings: headings,
+                active: activeHeading,
+                onJump: jumpToHeading,
+                onClose: function () { setUi(function (prev) { return Object.assign({}, prev, { outlineOpen: false }) }) },
+              }) : null,
+              h(Editor, {
+                s: { source: doc.source },
+                cursor: ui.cursor,
+                api: editorApi,
+                onSource: setSource,
+                onCursor: reportCursor,
+                onSave: saveFile,
+                onRenderNow: function () { requestRender(doc.source) },
+                onRatio: ratioFromEditor,
+                onCheat: function () { setUi(function (prev) { return Object.assign({}, prev, { cheatOpen: true }) }) },
+              }),
+            ),
           ),
-          h('div', {
+          ui.viewMode === 'split' ? h('div', {
+            key: 'divider',
             className: 'adstudio-divider' + (ui.dragging ? ' dragging' : ''),
             onPointerDown: onDividerDown,
             onDoubleClick: function () { setUi(function (prev) { return Object.assign({}, prev, { widthPct: 50 }) }) },
@@ -2075,13 +2892,19 @@ window.__ModuleLoader__.load({
             'aria-valuemax': 78,
             tabIndex: 0,
             title: '拖动调整宽度（双击恢复 50%）',
-          }),
-          h(Preview, {
+          }) : null,
+          ui.viewMode === 'source' ? null : h(Preview, {
+            key: 'preview',
             s: {
               html: render.html, warnings: render.warnings, rendering: render.rendering,
               lastRenderMs: render.lastRenderMs, pdfName: render.pdfName, pdfBytes: render.pdfBytes,
-              error: render.error, previewWidth: 100 - ui.widthPct,
+              error: render.error, previewWidth: ui.viewMode === 'preview' ? 100 : 100 - ui.widthPct,
+              syncScroll: ui.syncScroll,
             },
+            api: previewApi,
+            activeHeading: activeHeading,
+            onToggleSync: toggleSync,
+            onRatio: ratioFromPreview,
             onRetry: function () { requestRender(doc.source) },
           }),
         ),
@@ -2130,11 +2953,23 @@ window.__ModuleLoader__.load({
           onClose: function () { setUi(function (prev) { return Object.assign({}, prev, { openOpen: false }) }) },
           onOpened: openFile,
         }) : null,
-        ui.saveAsOpen ? h(SaveAsDialog, {
-          projectRoot: project.root,
-          initialPath: project.root ? (displayPath || '未命名.adoc') : (doc.filePath || 'docs/未命名.adoc'),
+        ui.saveAsOpen ? h(SaveDialog, {
+          mode: ui.saveMode,
+          initialDir: ui.saveInitDir,
+          initialName: ui.saveInitName,
+          workspaceRoot: engine.workspaceRoot,
           onClose: function () { setUi(function (prev) { return Object.assign({}, prev, { saveAsOpen: false }) }) },
-          onSave: function (path) { saveTo(path, { force: true }) },
+          onConfirm: function (dir, name) { confirmSaveLocation(dir, name) },
+        }) : null,
+        ui.confirmNew ? h(ConfirmDialog, {
+          title: '新建文档',
+          text: '当前文档还有未保存的修改，新建会丢弃这些修改（已保存的文件不会被删除）。继续？',
+          okLabel: '丢弃并新建',
+          onClose: function () { setUi(function (prev) { return Object.assign({}, prev, { confirmNew: false }) }) },
+          onOk: function () {
+            setUi(function (prev) { return Object.assign({}, prev, { confirmNew: false }) })
+            openSaveDialog('new')
+          },
         }) : null,
         ui.projectMenu ? h(ProjectMenuDialog, {
           s: { projectRoot: project.root, projectName: project.name, workspaceRoot: engine.workspaceRoot, recent: project.recent },
@@ -2156,6 +2991,9 @@ window.__ModuleLoader__.load({
           onInsert: insertDrawioBlock,
           onClose: function () { setUi(function (prev) { return Object.assign({}, prev, { drawioOpen: false }) }) },
         }) : null,
+        ui.cheatOpen ? h(CheatDialog, {
+          onClose: function () { setUi(function (prev) { return Object.assign({}, prev, { cheatOpen: false }) }) },
+        }) : null,
         ui.gitOpen ? h(GitDialog, {
           root: project.root || doc.root || engine.workspaceRoot,
           workspaceRoot: engine.workspaceRoot,
@@ -2174,7 +3012,7 @@ window.__ModuleLoader__.load({
               showToast('重新载入失败：' + String(err && err.message ? err.message : err), 'error')
             })
           },
-          onSaveAs: function () { setConflict(null); setUi(function (prev) { return Object.assign({}, prev, { saveAsOpen: true }) }) },
+          onSaveAs: function () { setConflict(null); openSaveDialog('save') },
           onOverwrite: function () { saveTo(conflict.path, { force: true }) },
         }) : null,
         h(Toast, {

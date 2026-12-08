@@ -29,3 +29,27 @@
 ## 配置
 
 设置面板里可以修改 Kroki 服务器地址（默认 `https://kroki.io`）和 draw.io 服务器地址（留空=内置 viewer），可「测试 Kroki 连接」，保存后立即生效。PDF 与 draw.io 使用本机 Chromium，如未安装可设置 `DSH_CHROMIUM` 或 `CHROME_PATH`；设置面板会显示是否找到 Chromium。
+
+## 新建 / 保存位置 / 项目目录树（0.4.2）
+
+- 「新建」会弹出「选择保存位置」对话框：先选目录（单击选中、双击或 › 进入，不自动展开），再填文件名；确认后立即创建空 `.adoc` 并开始编辑，后续修改交给「自动保存」。当前文档有未保存修改时先弹应用内确认框（不再用 `window.confirm`，避免浏览器/宿主屏蔽原生对话框后按钮看起来没反应）。
+- 「保存」「另存为」共用同一对话框，目录可以任选系统路径；保存到当前项目根内时按相对路径写回，项目外目录会作为新的文档根目录保存。
+- 工具栏新增独立「新建项目」按钮；编辑器上方「目录」按需加载项目目录树（走 `/api/fs/list`，单击文件夹展开、点 `.adoc` 打开）。
+- 修复：客户端探测宿主版本时把 `/models` 拼成了 `/asciidoc-studio/models`（应为 `/api/models`），导致误报「宿主插件还是旧版本 / 404」。
+- 修复：目录选择器的空状态元素误用了预览层的 `.adstudio-empty`（`position:absolute; inset:0`），全屏覆盖并拦截了下方的「保存到这个目录」按钮点击；已改为专属 `.adstudio-picker-empty`。
+
+## 对标 VS Code AsciiDoc 扩展（0.5.0）
+
+参考 `asciidoctor/asciidoctor-vscode` 的命令与交互（`toggleBold` / `toggleItalic` / `toggleMonospace`、`showPreview` / `showSource`、Outline、`scrollPreviewWithEditor` / `scrollEditorWithPreview`、`showCheatSheet`），在面板内做了对应实现：
+
+- **格式工具条**（源码面板顶部）：`B` / `I` / `M` 包裹选区并支持再次点击取消（选中文字为空时插入占位并选中，直接输入即可替换）；标题级别下拉把当前行改成 `=`、`==` … `======`；无序/有序列表按行加 `* ` / `. `（再点一次去掉）；链接、表格骨架、代码块、`NOTE:` 提示块一键插入。快捷键 Ctrl+B / Ctrl+I / Ctrl+M，和 VS Code 一致。
+- **文档大纲**：直接从源码解析标题（跳过 `----` / `....` 代码块，不依赖渲染结果），按层级缩进；点击跳到该行并把光标放到行首；光标停在哪一节，右侧预览对应标题会加高亮描边（按标题出现顺序映射到预览 DOM，而不是靠文本匹配，避免编号/内联格式导致对不上）。
+- **双向滚动同步**：默认开启，源码滚动按比例带动预览，预览滚动也按比例带动源码；程序化滚动有 160ms 抑制窗口避免互相触发；按钮可关闭，状态存 `localStorage: adstudio:sync:v1`。为实现同源读取，预览 iframe 的 sandbox 增加 `allow-same-origin`（仍然没有 `allow-scripts`，预览里的脚本不会执行，无法借此逃出 sandbox）。
+- **视图模式**：工具栏「分栏 / 源码 / 预览」对应 VS Code 的 `showPreviewToSide` / `showSource` / `showPreview`；单栏模式下面板占满宽度，拖拽分隔条只在分栏模式出现。
+- **语法速查**：内置标题、强调、列表、链接、图片、表格、代码块、提示块、Kroki、draw.io、文档属性、注释的写法，就是 VS Code 扩展的 cheat sheet。
+
+### 顺带修掉的布局问题
+
+- 宽对话框不再固定 `height: 86vh`：目录选择器、保存、新建项目等弹窗按内容收缩（实测 900px 视口下的目录选择器约 526px 高，footer 紧贴列表下方），只有 PDF 预览和 draw.io 编辑器保留整屏高度（`.adstudio-modal.full`）。
+- 所有对话框标题栏右侧新增关闭 ×（Esc 仍然可用）；没有 footer 的对话框不再渲染一条空的 footer 分隔线。
+- 目录列表固定高度 `min(46vh, 340px)`，翻目录时对话框高度不再跳动。
