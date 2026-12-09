@@ -48,6 +48,11 @@ npm login --auth-type=web
 npm publish            # publishConfig.access = public
 ```
 
+发布时的两类 403：
+
+- `Two-factor authentication or granular access token with bypass 2fa enabled is required`：账号没开 2FA，或用的是网页登录的会话 token。开启 2FA（authenticator App，选 Authorization and publishing）后用 `npm publish --otp=<6 位验证码>`；或在 npmjs.com 建 **Granular Access Token**（Read and write + Bypass 2FA）后 `npm config set //registry.npmjs.org/:_authToken=...`。
+- `Your account has been temporarily suspended due to a recent security-sensitive action`：新账号/敏感操作触发的临时只读保护（例如用 recovery code 发布）。不要再用 recovery code，等 24–72 小时自动恢复，或到 <https://www.npmjs.com/support> 提交工单；恢复后重新生成 recovery codes（旧码已在对话里暴露过）。
+
 ### 2. GitHub
 
 ```bash
