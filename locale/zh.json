@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "AsciiDoc 工作台",
+    "description": "AsciiDoc 写作工作台：左侧源码右侧实时预览，支持 Kroki 与 draw.io 图表、一键导出 PDF、项目目录树、Git 提交，以及按提示词生成整篇文档。"
+  }
+}

@@ -3,11 +3,13 @@
   "version": "0.5.0",
   "description": "AsciiDoc workbench for DeepSeek Harness: live preview, Kroki/draw.io, PDF, projects, Git and AI writing",
   "license": "MIT",
-  "author": "DeepSeek Harness community",
+  "author": "xiusiwen",
   "type": "module",
   "exports": {
     ".": "./index.js",
-    "./client": "./client.js"
+    "./client": "./client.js",
+    "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json"
   },
   "files": [
     "index.js",
@@ -16,6 +18,8 @@
     "assets",
     "lib",
     "docs",
+    "locale/*.json",
+    "icon.svg",
     "README.md",
     "LICENSE"
   ],
@@ -38,5 +42,29 @@
       "platform": "web",
       "immediately": true
     }
+  },
+  "homepage": "https://github.com/xiusiwen/dsh-asciidoc-studio#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xiusiwen/dsh-asciidoc-studio.git"
+  },
+  "bugs": {
+    "url": "https://github.com/xiusiwen/dsh-asciidoc-studio/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "plugin",
+    "bundle",
+    "asciidoc",
+    "asciidoctor",
+    "kroki",
+    "drawio",
+    "pdf",
+    "ai"
+  ],
+  "publishConfig": {
+    "access": "public"
   }
 }

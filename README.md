@@ -19,40 +19,54 @@ DeepSeek Harness 的 AsciiDoc 工作台插件：左侧源码、右侧实时预�
 
 ## 安装
 
-已经为当前 profile（`~/.dsh/profiles/web`）安装为本地 link，`dsh.profile.bundles` 中含 `dsh-asciidoc-studio`。
-`plugin_manager` 的执行结果显示 **需要重启 DSH 进程** 才会加载 Host 路由与客户端 bundle，所以：
+推荐用插件管理器安装（它会同时写入当前 profile 的 `dsh.profile.bundles`）：
+
+- **npm（发布后）**：`plugin_manager` 的 `install_bundle` 目标填 `dsh-asciidoc-studio`；或 `dsh plugin --profile web add dsh-asciidoc-studio` 后把包名加进 bundles。
+- **GitHub**：`dsh_market_pro` 的 `install_plugin` 目标填 `https://github.com/xiusiwen/dsh-asciidoc-studio`。
+- **本地开发**：把本目录放进工作区，用 `plugin_manager` 的 `install_bundle` 指向绝对路径（当前这台机器就是 link 安装）。
+
+安装或升级后需要**重启一次 `dsh web`**（Host 路由与客户端 bundle 只在进程启动时加载），再强制刷新页面：
 
 ```bash
-# 先停掉旧的 dsh web 进程，再用原来的参数重启（示例）
 dsh web --no-open --host 192.168.0.24 --port 8989 \
   --public-url https://dsh.xiusiwen.com:8015 --trusted-host dsh.xiusiwen.com
 ```
 
-重启后浏览器强制刷新（Ctrl+Shift+R），左侧图标栏出现「AsciiDoc 工作台」，点击打开面板。
-若在别的机器/目录安装：把本目录放进工作区，用 `plugin_manager` 的 `install_bundle` 指向该绝对路径即可。
+左侧图标栏出现「AsciiDoc 工作台」，点击打开面板。
 
-## 发布到 GitHub
+## 发布
 
-仓库已在本目录初始化（分支 `main`，`.gitignore` 忽略 `node_modules/`），本地已提交。推送到 GitHub：
+本仓库要同时发三个渠道，版本号以 `package.json` 为准（当前 0.5.0）。
+
+### 1. npm
+
+包名 `dsh-asciidoc-studio`（未占用）。发布前先确认打包内容：
 
 ```bash
-# 1. 在 github.com 新建空仓库（不要勾选自动生成 README），假设叫 dsh-asciidoc-studio
-cd dsh-asciidoc-studio
-git remote add origin https://github.com/<你的用户名>/dsh-asciidoc-studio.git
-
-# 2. 推送 main
-git push -u origin main
-# HTTPS 方式：用户名填 GitHub 账号，密码填 Personal Access Token（需 repo 权限）
-# 或改用 SSH：git remote set-url origin git@github.com:<你的用户名>/dsh-asciidoc-studio.git
+npm pack --dry-run     # 14 个文件，约 1.3 MB（含 assets/viewer-static.min.js）
+npm login --auth-type=web
+npm publish            # publishConfig.access = public
 ```
 
-本机 git 较旧（1.8.3），上述命令兼容；若本地还没初始化，用 `git init && git add -A && git commit -m "init"` 再设置分支名 `main`。
+### 2. GitHub
 
-发布后别人这样安装：
-- 把仓库地址交给 `dsh_market_pro` 的 `install_plugin`（支持 GitHub HTTPS URL），或
-- `git clone` 到本地后，用 `plugin_manager` 的 `install_bundle` 指向克隆出来的目录。
+```bash
+git remote add origin https://github.com/xiusiwen/dsh-asciidoc-studio.git
+git push -u origin main
+```
 
-> 插件是 DSH bundle（`package.json` 里 `dsh.bundle.patch` + `dsh.client`），不是普通 npm CLI；请不要发布成 npm 包名安装，按 Git 仓库或本地路径安装即可。
+仓库描述写清楚用途，并加上 topics：`dsh-plugin`、`deepseek-harness`、`asciidoc`、`asciidoctor`、`kroki`、`drawio`、`pdf`、`ai`。
+`dsh-plugin` 是社区 Plugin Hub 发现插件的约定 topic，不要漏。
+
+### 3. DSH Plugin Hub
+
+社区插件市场（dsh-plugin.org / dshhub.org）按「公开仓库 + topic `dsh-plugin`」索引插件，收录后可在 Harness「设置 → 插件市场」里搜索并一键安装：
+
+1. GitHub 仓库设为 public，加 topic `dsh-plugin`，README 里写清安装方式（本文件已具备）。
+2. 到市场提交页（<https://dsh-plugin.org/zh/submit>）填仓库地址；或向市场的 catalog 仓库提 PR 登记。
+3. 收录初始状态是 `unconfirmed`，人工核实兼容性后转为 `verified`。
+
+插件是 DSH bundle（`dsh.bundle.patch` + `dsh.client`），不是普通 npm CLI，请按 bundle/仓库方式安装，不要直接 `node node_modules/dsh-asciidoc-studio` 运行。
 
 ## 使用
 
