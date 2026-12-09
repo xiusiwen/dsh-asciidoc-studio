@@ -2,6 +2,8 @@
 
 DeepSeek Harness 的 AsciiDoc 工作台插件：左侧源码、右侧实时预览，支持 Kroki 全套图表、draw.io 内嵌渲染、一键生成 PDF 并预览，以及「AI 写作」——输入提示词直接生成 AsciiDoc 文档。
 
+本项目授权 [DSH Plugin](https://dsh-plugin.org/) 收录本仓库，并在该站展示插件信息。
+
 ## 功能
 
 - **实时双栏预览**：编辑后 650ms 自动渲染；拖拽中缝调整比例；滚动、光标位置、字数实时显示。
@@ -24,6 +26,13 @@ DeepSeek Harness 的 AsciiDoc 工作台插件：左侧源码、右侧实时预�
 - **npm（发布后）**：`plugin_manager` 的 `install_bundle` 目标填 `dsh-asciidoc-studio`；或 `dsh plugin --profile web add dsh-asciidoc-studio` 后把包名加进 bundles。
 - **GitHub**：`dsh_market_pro` 的 `install_plugin` 目标填 `https://github.com/xiusiwen/dsh-asciidoc-studio`。
 - **本地开发**：把本目录放进工作区，用 `plugin_manager` 的 `install_bundle` 指向绝对路径（当前这台机器就是 link 安装）。
+
+命令行等价写法：
+
+```bash
+dsh plugin --profile web add dsh-asciidoc-studio                    # npm 包（发布后）
+dsh plugin --profile web add github:xiusiwen/dsh-asciidoc-studio    # 直接从 GitHub 源码安装
+```
 
 安装或升级后需要**重启一次 `dsh web`**（Host 路由与客户端 bundle 只在进程启动时加载），再强制刷新页面：
 
