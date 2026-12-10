@@ -20,7 +20,9 @@ window.__ModuleLoader__.load({
     var BASE = '/asciidoc-studio'
     var API = BASE + '/api'
     var STORAGE_KEY = 'adstudio:doc:v1'
-    var RENDER_TIMEOUT_MS = 20000
+    // 服务端抓 Kroki 图最多等 25 秒再给出错误提示，客户端要比它宽松，
+    // 否则用户只会看到“渲染超时”，看不到具体的图表语法错误。
+    var RENDER_TIMEOUT_MS = 45000
     var SUFFIXES = ['.adoc', '.asciidoc', '.ad']
 
     // 文档大纲：和 VS Code AsciiDoc 插件的 Outline 一样，直接从源码解析标题，
@@ -50,6 +52,91 @@ window.__ModuleLoader__.load({
         else break
       }
       return index
+    }
+
+    // draw.io 源码折叠（类似 wiki.js 的 drawio 块）：编辑器里只显示一行占位符，
+    // 真正的 XML 仍保存在文档源码里，保存 / 渲染 / 导出都用完整源码。
+    var DRAWIO_FOLD_PLACEHOLDER = /⋯ 已折叠 drawio 图 #([a-z0-9]+)（点这一行进入编辑）/g
+
+    function hashText(text) {
+      var hash = 2166136261
+      for (var i = 0; i < text.length; i += 1) {
+        hash ^= text.charCodeAt(i)
+        hash = Math.imul(hash, 16777619) >>> 0
+      }
+      return hash.toString(36).padStart(7, '0').slice(0, 7)
+    }
+
+    function foldDrawioBlocks(source) {
+      var blocks = []
+      var match
+      var output = ''
+      var last = 0
+      var pattern = /^(\[drawio[^\]]*\])\n(-{4,})\n([\s\S]*?)\n\2[ \t]*$/gm
+      while ((match = pattern.exec(source)) !== null) {
+        var head = match[1]
+        var body = match[3]
+        var id = hashText(head + '\u0000' + body)
+        var placeholder = '⋯ 已折叠 drawio 图 #' + id + '（点这一行进入编辑）'
+        output += source.slice(last, match.index) + placeholder
+        blocks.push({
+          id: id,
+          full: match[0],
+          head: head,
+          body: body,
+          displayStart: output.length - placeholder.length,
+          displayLength: placeholder.length,
+          realStart: match.index,
+          realLength: match[0].length,
+        })
+        last = match.index + match[0].length
+      }
+      output += source.slice(last)
+      return { display: output, blocks: blocks }
+    }
+
+    function expandFoldedBlocks(display, blocks) {
+      var map = {}
+      for (var i = 0; i < blocks.length; i += 1) map[blocks[i].id] = blocks[i]
+      return display.replace(DRAWIO_FOLD_PLACEHOLDER, function (line, id) {
+        return map[id] ? map[id].full : line
+      })
+    }
+
+    function displayOffsetToReal(display, blocks, offset) {
+      var map = {}
+      for (var i = 0; i < blocks.length; i += 1) map[blocks[i].id] = blocks[i]
+      DRAWIO_FOLD_PLACEHOLDER.lastIndex = 0
+      var delta = 0
+      var match
+      while ((match = DRAWIO_FOLD_PLACEHOLDER.exec(display)) !== null) {
+        var block = map[match[1]]
+        if (!block) continue
+        var end = match.index + match[0].length
+        if (offset >= end) {
+          delta += block.full.length - match[0].length
+          continue
+        }
+        if (offset > match.index) return block.realStart
+        break
+      }
+      return offset + delta
+    }
+
+    function placeholderLineAt(text, offset) {
+      var from = text.lastIndexOf('\n', offset - 1) + 1
+      var to = text.indexOf('\n', offset)
+      if (to === -1) to = text.length
+      var line = text.slice(from, to)
+      var match = /^⋯ 已折叠 drawio 图 #([a-z0-9]+)（点这一行进入编辑）$/.exec(line)
+      return match ? match[1] : ''
+    }
+
+    function readFoldDrawio() {
+      try {
+        if (localStorage.getItem('adstudio:fold-drawio:v1') === '0') return false
+      } catch (e) { /* ignore */ }
+      return true
     }
 
     function readSyncScroll() {
@@ -260,6 +347,8 @@ window.__ModuleLoader__.load({
   background: var(--dsw-alias-bg-layer-1, #fafafa); overflow: hidden;
 }
 .adstudio-gutter div { height: 19.44px; }
+.adstudio-gutter div.fold { color: var(--dsw-alias-brand-primary, #4176e6); font-weight: 700; }
+.adstudio-gutter div.fold::before { content: '📐'; font-size: 9px; margin-right: 2px; }
 .adstudio-textarea {
   flex: 1 1 auto; resize: none; border: 0; outline: none; background: transparent;
   color: inherit; padding: 10px 12px; tab-size: 2;
@@ -698,8 +787,11 @@ window.__ModuleLoader__.load({
 
     function Gutter(props) {
       var count = Math.max(1, props.lines)
+      var foldLines = props.foldLines || {}
       var items = []
-      for (var i = 1; i <= count; i += 1) items.push(h('div', { key: i }, i))
+      for (var i = 1; i <= count; i += 1) {
+        items.push(h('div', { key: i, className: foldLines[i] ? 'fold' : null, title: foldLines[i] ? '已折叠的 draw.io 图，点击源码那一行进入编辑' : null }, i))
+      }
       return h('div', { className: 'adstudio-gutter', ref: props.gutterRef, 'aria-hidden': 'true' }, items)
     }
 
@@ -730,6 +822,12 @@ window.__ModuleLoader__.load({
       var reportCursor = function (event) {
         var area = event.currentTarget
         props.onCursor(area.selectionStart, area.selectionEnd)
+      }
+
+      var openFoldedBlockAt = function (area) {
+        if (!props.onEditBlock) return
+        var id = placeholderLineAt(s.source, area.selectionStart)
+        if (id) props.onEditBlock(id)
       }
 
       // 父组件通过 ref 调用：滚动同步（setRatio）和大纲跳转（jumpToLine，等价
@@ -943,7 +1041,7 @@ window.__ModuleLoader__.load({
           }, '语法速查'),
         ),
         h('div', { className: 'adstudio-editor-wrap' },
-          h(Gutter, { lines: lines, gutterRef: gutterRef }),
+          h(Gutter, { lines: lines, gutterRef: gutterRef, foldLines: props.foldLines }),
           h('textarea', {
             className: 'adstudio-textarea',
             ref: areaRef,
@@ -955,7 +1053,10 @@ window.__ModuleLoader__.load({
             onChange: function (event) { props.onSource(event.target.value) },
             onSelect: reportCursor,
             onKeyUp: reportCursor,
-            onClick: reportCursor,
+            onClick: function (event) {
+              reportCursor(event)
+              openFoldedBlockAt(event.currentTarget)
+            },
             onScroll: onScroll,
             onKeyDown: onKeyDown,
           }),
@@ -1086,9 +1187,14 @@ window.__ModuleLoader__.load({
             h('button', { className: 'adstudio-btn', onClick: props.onRetry }, '重试'),
           ) : null,
         ),
-        s.warnings.length > 0 ? h('div', { className: 'adstudio-warn' }, s.warnings.map(function (warning, index) {
-          return h('div', { key: index }, '• ' + warning)
-        })) : null,
+        s.warnings.length > 0 ? h('div', { className: 'adstudio-warn' },
+          s.warnings.map(function (warning, index) {
+            return h('div', { key: index }, '• ' + warning)
+          }),
+          s.warnings.some(function (warning) { return /图表渲染失败|mermaid 语法错误/.test(warning) })
+            ? h('div', { style: { marginTop: '4px' } }, h('button', { className: 'adstudio-btn', onClick: props.onRetry }, '重新渲染图表'))
+            : null,
+        ) : null,
       )
     }
 
@@ -2060,7 +2166,7 @@ window.__ModuleLoader__.load({
             done = true
             readyState[1](true)
             tipState[1]('')
-            post({ action: 'load', autosave: 1, xml: '' })
+            post({ action: 'load', autosave: 1, xml: props.initialXml || '' })
           } else if (payload.event === 'save') {
             var xml = payload.xml || (payload.data && payload.data.xml) || ''
             done = true
@@ -2080,8 +2186,12 @@ window.__ModuleLoader__.load({
           clearTimeout(timer)
         }
       }, [])
+      // 打开编辑已有图块时，帧可能已经初始化完；用 ready 变化再补一次 load。
+      useEffect(function () {
+        if (ready && props.initialXml) post({ action: 'load', autosave: 1, xml: props.initialXml })
+      }, [ready])
       return h(Modal, {
-        title: '插入 draw.io 图',
+        title: props.initialXml ? '编辑 draw.io 图' : '插入 draw.io 图',
         wide: true,
         full: true,
         onClose: props.onClose,
@@ -2196,13 +2306,30 @@ window.__ModuleLoader__.load({
 
       // 大纲与光标所在章节：和 VS Code AsciiDoc 插件一样，用源码里的标题行判断，
       // 光标在第几行，右侧就高亮第几个标题。
-      var headings = useMemo(function () { return parseHeadings(doc.source) }, [doc.source])
+      var foldState = useState(readFoldDrawio())
+      var foldDrawio = foldState[0]
+      var setFoldDrawio = foldState[1]
+      var folded = useMemo(function () { return foldDrawioBlocks(doc.source) }, [doc.source])
+      var editorSource = foldDrawio ? folded.display : doc.source
+      var foldLines = useMemo(function () {
+        var lines = {}
+        if (!foldDrawio) return lines
+        var rows = editorSource.split('\n')
+        for (var i = 0; i < rows.length; i += 1) {
+          if (/^⋯ 已折叠 drawio 图 #[a-z0-9]+（点这一行进入编辑）$/.test(rows[i])) lines[i + 1] = true
+        }
+        return lines
+      }, [editorSource, foldDrawio])
+      var headings = useMemo(function () { return parseHeadings(editorSource) }, [editorSource])
       var cursorLine = useMemo(function () {
-        return doc.source.slice(0, ui.cursor.start).split('\n').length - 1
-      }, [doc.source, ui.cursor.start])
+        return editorSource.slice(0, ui.cursor.start).split('\n').length - 1
+      }, [editorSource, ui.cursor.start])
       var activeHeading = useMemo(function () { return headingIndexForLine(headings, cursorLine) }, [headings, cursorLine])
       var editorApi = useRef(null)
       var previewApi = useRef(null)
+      var editBlockState = useState(null)
+      var editBlock = editBlockState[0]
+      var setEditBlock = editBlockState[1]
 
       var pdfState = useState({ url: '', name: '', bytes: 0, warnings: [] })
       var pdf = pdfState[0]
@@ -2397,6 +2524,56 @@ window.__ModuleLoader__.load({
         })
       }, [])
 
+      var handleEditorSource = useCallback(function (text) {
+        var next = foldDrawio ? expandFoldedBlocks(text, folded.blocks) : text
+        setSource(next)
+      }, [foldDrawio, folded.blocks, setSource])
+
+      var toggleFoldDrawio = function () {
+        setFoldDrawio(function (prev) {
+          var next = !prev
+          try { localStorage.setItem('adstudio:fold-drawio:v1', next ? '1' : '0') } catch (e) { /* ignore */ }
+          return next
+        })
+      }
+
+      var openBlockEditor = function (id) {
+        var block = null
+        for (var i = 0; i < folded.blocks.length; i += 1) {
+          if (folded.blocks[i].id === id) { block = folded.blocks[i]; break }
+        }
+        if (!block) {
+          showToast('这个 draw.io 图块已经不存在了', 'warn')
+          return
+        }
+        setEditBlock({ id: block.id, body: block.body, head: block.head })
+        setUi(function (prev) { return Object.assign({}, prev, { drawioOpen: true }) })
+      }
+
+      var applyEditedBlock = function (xml) {
+        var raw = typeof xml === 'string' && xml.trim() !== '' ? xml.trim() : ''
+        if (!raw) return
+        var pretty = raw.replace(/>\s*</g, '><').replace(/></g, '>\n<')
+        var current = editBlock
+        setEditBlock(null)
+        setUi(function (prev) { return Object.assign({}, prev, { drawioOpen: false }) })
+        if (!current) {
+          insertDrawioBlock(raw)
+          return
+        }
+        setDoc(function (prev) {
+          var block = null
+          for (var i = 0; i < folded.blocks.length; i += 1) {
+            if (folded.blocks[i].id === current.id) { block = folded.blocks[i]; break }
+          }
+          if (!block) return prev
+          var replacement = block.head + '\n----\n' + pretty + '\n----'
+          if (prev.source.indexOf(block.full) === -1) return prev
+          return Object.assign({}, prev, { source: prev.source.replace(block.full, replacement) })
+        })
+        showToast('已更新 draw.io 图，预览会自动刷新', 'ok')
+      }
+
       var insertDrawioBlock = useCallback(function (xml) {
         var raw = typeof xml === 'string' && xml.trim() !== '' ? xml.trim() : DRAWIO_BLANK_XML
         if (!/mxGraphModel|mxfile/.test(raw)) {
@@ -2405,8 +2582,11 @@ window.__ModuleLoader__.load({
         }
         var pretty = raw.replace(/>\s*</g, '><').replace(/></g, '>\n<')
         var cursor = ui.cursor
-        var prefix = doc.source.slice(0, cursor.start)
-        var suffix = doc.source.slice(cursor.end)
+        var sources = foldDrawio ? folded.display : doc.source
+        var realStart = foldDrawio ? displayOffsetToReal(sources, folded.blocks, cursor.start) : cursor.start
+        var realEnd = foldDrawio ? displayOffsetToReal(sources, folded.blocks, cursor.end) : cursor.end
+        var prefix = doc.source.slice(0, realStart)
+        var suffix = doc.source.slice(realEnd)
         if (prefix !== '' && !/\n$/.test(prefix)) prefix += '\n'
         if (suffix !== '' && !/^\n/.test(suffix)) suffix = '\n' + suffix
         var block = '[drawio]\n----\n' + pretty + '\n----\n'
@@ -2415,7 +2595,7 @@ window.__ModuleLoader__.load({
         setSource(next)
         setUi(function (prev) { return Object.assign({}, prev, { cursor: { start: pos, end: pos }, drawioOpen: false }) })
         showToast('已插入 draw.io 图，预览会自动刷新', 'ok')
-      }, [doc.source, ui.cursor, setSource, showToast])
+      }, [doc.source, ui.cursor, setSource, showToast, foldDrawio, folded.blocks, folded.display])
 
       var openFile = function (file) {
         var root = file.root || doc.root || project.root || ''
@@ -2851,6 +3031,11 @@ window.__ModuleLoader__.load({
                   title: '显示/隐藏文档大纲（按标题层级，点击跳转）',
                 }, ui.outlineOpen ? '收起大纲' : '大纲'),
               ),
+              h('button', {
+                className: 'adstudio-navbtn' + (foldDrawio ? ' on' : ''),
+                onClick: toggleFoldDrawio,
+                title: foldDrawio ? 'draw.io 源码已折叠，点击展开原始 XML' : '把 draw.io 块的 XML 折叠成一行，点击那一行即可进编辑器修改',
+              }, foldDrawio ? '已折叠图表' : '折叠图表'),
               h('span', { className: 'adstudio-hint' }, 'Ctrl+S 保存 · Ctrl+Enter 刷新 · Ctrl+B/I/M 格式'),
             ),
             h('div', { className: 'adstudio-editor-main' },
@@ -2868,10 +3053,12 @@ window.__ModuleLoader__.load({
                 onClose: function () { setUi(function (prev) { return Object.assign({}, prev, { outlineOpen: false }) }) },
               }) : null,
               h(Editor, {
-                s: { source: doc.source },
+                s: { source: editorSource },
                 cursor: ui.cursor,
                 api: editorApi,
-                onSource: setSource,
+                foldLines: foldLines,
+                onEditBlock: openBlockEditor,
+                onSource: handleEditorSource,
                 onCursor: reportCursor,
                 onSave: saveFile,
                 onRenderNow: function () { requestRender(doc.source) },
@@ -2911,7 +3098,7 @@ window.__ModuleLoader__.load({
         ),
         h(StatusBar, {
           s: {
-            source: doc.source, error: render.error, cursor: ui.cursor, krokiOk: render.krokiOk,
+            source: editorSource, error: render.error, cursor: ui.cursor, krokiOk: render.krokiOk,
             krokiUrl: engine.krokiUrl, asciidoctor: engine.asciidoctor, chromium: engine.chromium,
             workspaceRoot: engine.workspaceRoot, projectRoot: project.root, projectName: project.name, git: git,
             filePath: doc.filePath, autosaveSeconds: engine.autosaveSeconds, autoSavedAt: autoSavedAt,
@@ -2989,8 +3176,12 @@ window.__ModuleLoader__.load({
         }) : null,
         ui.drawioOpen ? h(DrawioDialog, {
           server: engine.drawioUrl,
-          onInsert: insertDrawioBlock,
-          onClose: function () { setUi(function (prev) { return Object.assign({}, prev, { drawioOpen: false }) }) },
+          initialXml: editBlock ? editBlock.body : '',
+          onInsert: editBlock ? applyEditedBlock : insertDrawioBlock,
+          onClose: function () {
+            setEditBlock(null)
+            setUi(function (prev) { return Object.assign({}, prev, { drawioOpen: false }) })
+          },
         }) : null,
         ui.cheatOpen ? h(CheatDialog, {
           onClose: function () { setUi(function (prev) { return Object.assign({}, prev, { cheatOpen: false }) }) },

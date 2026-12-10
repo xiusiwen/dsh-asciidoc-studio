@@ -62,3 +62,9 @@
 - **SVG 尺寸归一化**：blockdiag / seqdiag / d2 / pikchr 的 SVG 只有 viewBox，浏览器会把 `<img>` 拉满整栏（64×150 的 d2 图被撑到约 904×2100）；现在按 viewBox 补 width/height。
 - **小图自动放大**：宽度小于 520px 的图按比例放大（最多 2.5 倍、高度不超过 900px），用户显式写 `[plantuml,width=600]` 时以用户为准。
 - 引擎信息里新增 `mermaid` 字段，设置面板显示「mermaid 12.4.1（本地渲染）」。
+
+## draw.io 折叠与 Kroki 兜底（0.5.2）
+
+- **draw.io 源码折叠**：编辑器默认把 `[drawio]` 块（含 `[drawio,width=…]` 与 `----` 围栏）折叠成一行占位符「⋯ 已折叠 drawio 图 #<id>（点这一行进入编辑）」，行号栏显示 📐。点击该行打开 draw.io 嵌入编辑器并预加载原 XML，保存后按原块位置替换；`doc.source` 始终保存完整 XML，保存/预览/导出不受影响。占位符 id 由块内容哈希决定，源码不被改动时折叠结果稳定。折叠开关状态存 `localStorage: adstudio:fold-drawio:v1`（默认折叠）。
+- **mermaid 属性图**：`[mermaid,theme=forest]` 这类带属性的图会生成带查询串的 Kroki 地址（`…/svg/<payload>?theme=forest`），之前这类地址没被本地渲染识别，仍会走 kroki.io。现在解析查询串并把 `theme` 传给本地 mermaid；公共 kroki.io 的 mermaid 后端 500 时也不会再影响这些图。
+- **客户端超时放宽**：服务端抓 Kroki 最多等 25 秒再返回具体错误，客户端渲染超时从 20 秒调到 45 秒，避免只看到“渲染超时”而看不到图表语法错误；带图表失败的预览底部新增「重新渲染图表」按钮。
