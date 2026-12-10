@@ -1,6 +1,6 @@
 {
   "name": "dsh-asciidoc-studio",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "AsciiDoc workbench for DeepSeek Harness: live preview, Kroki/draw.io, PDF, projects, Git and AI writing",
   "license": "MIT",
   "author": "xiusiwen",

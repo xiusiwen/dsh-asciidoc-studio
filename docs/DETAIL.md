@@ -68,3 +68,12 @@
 - **draw.io 源码折叠**：编辑器默认把 `[drawio]` 块（含 `[drawio,width=…]` 与 `----` 围栏）折叠成一行占位符「⋯ 已折叠 drawio 图 #<id>（点这一行进入编辑）」，行号栏显示 📐。点击该行打开 draw.io 嵌入编辑器并预加载原 XML，保存后按原块位置替换；`doc.source` 始终保存完整 XML，保存/预览/导出不受影响。占位符 id 由块内容哈希决定，源码不被改动时折叠结果稳定。折叠开关状态存 `localStorage: adstudio:fold-drawio:v1`（默认折叠）。
 - **mermaid 属性图**：`[mermaid,theme=forest]` 这类带属性的图会生成带查询串的 Kroki 地址（`…/svg/<payload>?theme=forest`），之前这类地址没被本地渲染识别，仍会走 kroki.io。现在解析查询串并把 `theme` 传给本地 mermaid；公共 kroki.io 的 mermaid 后端 500 时也不会再影响这些图。
 - **客户端超时放宽**：服务端抓 Kroki 最多等 25 秒再返回具体错误，客户端渲染超时从 20 秒调到 45 秒，避免只看到“渲染超时”而看不到图表语法错误；带图表失败的预览底部新增「重新渲染图表」按钮。
+
+## 图表面板与复制（0.5.3）
+
+对照 wiki.js（`requarks/wiki` 的 `blocks/block-drawio/component.js` 与 `frontend/src/components/BlockContentDrawio.vue`）：wiki.js 把 draw.io XML 作为块正文（```xml 围栏）保存，渲染时用 `viewer.diagrams.net/?lightbox=1…#R<压缩XML>` 的只读 viewer iframe，编辑时用 `embed=1&proto=json` 的 iframe 走 init/load/autosave/save 协议，画布之外不改动正文。本插件保持同样的「XML 是正文、画布只是编辑器」模型，并补了纯文本编辑器需要的折叠与复制：
+
+- 图表面板（编辑器「图表」按钮）：列出每个 `[drawio]` 块，支持逐块「展开源码 / 折叠源码」——展开时该块在 textarea 里就地显示完整 XML，其余块保持折叠。
+- 「复制源码」：复制完整块（含 `[drawio,…]` 与 `----` 围栏），粘到 draw.io 即可还原同一张图。
+- 「复制图片」：取预览 iframe 里对应 `.drawio svg`，序列化后用 canvas 转 PNG 写入系统剪贴板（`ClipboardItem`）；浏览器不支持或非安全上下文时自动下载 `drawio-N.png`。drawio viewer 产出的 SVG 不含 `foreignObject`，所以 canvas 不会被污染。
+- 编辑后块内容变化会生成新的折叠 id，展开状态按新 id 继承，避免「编辑完突然折叠」。

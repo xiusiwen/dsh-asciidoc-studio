@@ -67,7 +67,7 @@ window.__ModuleLoader__.load({
       return hash.toString(36).padStart(7, '0').slice(0, 7)
     }
 
-    function foldDrawioBlocks(source) {
+    function foldDrawioBlocks(source, expanded) {
       var blocks = []
       var match
       var output = ''
@@ -77,18 +77,20 @@ window.__ModuleLoader__.load({
         var head = match[1]
         var body = match[3]
         var id = hashText(head + '\u0000' + body)
-        var placeholder = '⋯ 已折叠 drawio 图 #' + id + '（点这一行进入编辑）'
-        output += source.slice(last, match.index) + placeholder
-        blocks.push({
-          id: id,
-          full: match[0],
-          head: head,
-          body: body,
-          displayStart: output.length - placeholder.length,
-          displayLength: placeholder.length,
-          realStart: match.index,
-          realLength: match[0].length,
-        })
+        var open = Boolean(expanded && expanded[id])
+        output += source.slice(last, match.index)
+        if (open) {
+          output += match[0]
+          blocks.push({ id: id, full: match[0], head: head, body: body, expanded: true, realStart: match.index, realLength: match[0].length })
+        } else {
+          var placeholder = '⋯ 已折叠 drawio 图 #' + id + '（点这一行进入编辑）'
+          output += placeholder
+          blocks.push({
+            id: id, full: match[0], head: head, body: body, expanded: false,
+            displayStart: output.length - placeholder.length, displayLength: placeholder.length,
+            realStart: match.index, realLength: match[0].length,
+          })
+        }
         last = match.index + match[0].length
       }
       output += source.slice(last)
@@ -286,6 +288,7 @@ window.__ModuleLoader__.load({
 }
 .adstudio-fmt:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-2, #eceff3); color: inherit; }
 .adstudio-fmt:active { transform: translateY(1px); }
+.adstudio-fmt.on { background: var(--dsw-alias-bg-layer-2, #eef2ff); color: var(--dsw-alias-brand-primary, #2563eb); font-weight: 600; }
 .adstudio-fmt.bold { font-weight: 700; }
 .adstudio-fmt.italic { font-style: italic; font-family: Georgia, "Times New Roman", serif; }
 .adstudio-fmt-sep { width: 1px; height: 14px; background: var(--dsw-alias-border-l1, #e5e7eb); margin: 0 3px; flex: none; }
@@ -312,6 +315,17 @@ window.__ModuleLoader__.load({
 .adstudio-outline-level { flex: 0 0 auto; font-size: 10px; color: var(--dsw-alias-label-tertiary, #9aa0a6); font-family: var(--dsw-font-mono, monospace); }
 .adstudio-outline-text { overflow: hidden; text-overflow: ellipsis; }
 .adstudio-outline-empty { padding: 8px; font-size: 12px; color: var(--dsw-alias-label-tertiary, #9aa0a6); }
+.adstudio-diagrams { flex: 0 0 236px; width: 236px; }
+.adstudio-panehead { overflow: hidden; }
+.adstudio-panehead-hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adstudio-diagram-list { display: flex; flex-direction: column; gap: 4px; padding: 2px; }
+.adstudio-diagram { border: 1px solid var(--dsw-alias-border-l1, #e5e7eb); border-radius: 8px; padding: 6px 6px 7px; background: var(--dsw-alias-bg-base, #fff); }
+.adstudio-diagram.open { border-color: var(--dsw-alias-brand-primary, #4176e6); }
+.adstudio-diagram-title { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; font-size: 12px; padding: 0 2px 5px; }
+.adstudio-diagram-index { font-weight: 600; }
+.adstudio-diagram-size { font-size: 10.5px; color: var(--dsw-alias-label-tertiary, #9ca3af); font-family: var(--dsw-font-mono, monospace); }
+.adstudio-diagram-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.adstudio-diagram-actions .adstudio-btn { height: 22px; font-size: 11.5px; padding: 0 7px; }
 .adstudio-cheat { display: flex; flex-direction: column; gap: 6px; }
 .adstudio-cheat-row { display: grid; grid-template-columns: 210px 1fr; gap: 10px; align-items: baseline; font-size: 12px; }
 .adstudio-cheat-code { font: 12px/1.5 var(--dsw-font-mono, ui-monospace, monospace); color: var(--dsw-alias-brand-primary, #2563eb); background: var(--dsw-alias-bg-layer-1, #f6f8fa); border: 1px solid var(--dsw-alias-border-l1, #e5e7eb); border-radius: 5px; padding: 2px 6px; overflow-wrap: anywhere; white-space: pre-wrap; }
@@ -1036,6 +1050,11 @@ window.__ModuleLoader__.load({
           renderFmt({ key: 'note', label: '注', title: '插入提示块：NOTE: 文字', run: function () { prefixLines('NOTE: ') } }),
           h('span', { key: 'fmt-grow', className: 'adstudio-spacer' }),
           h('button', {
+            key: 'fold', type: 'button', className: 'adstudio-fmt' + (props.foldDrawio ? ' on' : ''),
+            title: props.foldDrawio ? 'draw.io 源码已折叠成一行，点击展开全部原始 XML' : '把 draw.io 块折叠成一行，点那一行即可进编辑器修改',
+            onClick: props.onToggleFold,
+          }, props.foldDrawio ? '已折叠图表' : '折叠图表'),
+          h('button', {
             key: 'cheat', type: 'button', className: 'adstudio-fmt', title: 'AsciiDoc 语法速查',
             onClick: props.onCheat,
           }, '语法速查'),
@@ -1107,10 +1126,61 @@ window.__ModuleLoader__.load({
         return max > 0 ? win.pageYOffset / max : 0
       }
 
+      // 把预览里的第 index 张 draw.io 图转成 PNG 放进剪贴板（供「复制图片」按钮用）。
+      var copyDiagram = function (index) {
+        var doc = frameDoc()
+        if (!doc) return Promise.reject(new Error('预览还没渲染好'))
+        var wrappers = doc.querySelectorAll('.drawio')
+        var node = wrappers[index]
+        if (!node) return Promise.reject(new Error('预览里还没有这张图'))
+        var svg = node.querySelector('svg')
+        if (!svg) return Promise.reject(new Error('这张图还没渲染完成，稍等一下再试'))
+        var box = svg.viewBox && svg.viewBox.baseVal
+        var width = box && box.width > 0 ? box.width : (svg.clientWidth || 800)
+        var height = box && box.height > 0 ? box.height : (svg.clientHeight || 600)
+        var xml = new XMLSerializer().serializeToString(svg)
+        var url = URL.createObjectURL(new Blob([xml], { type: 'image/svg+xml;charset=utf-8' }))
+        return new Promise(function (resolve, reject) {
+          var image = new Image()
+          image.onload = function () {
+            try {
+              var scale = Math.min(3, Math.max(1, 1600 / width))
+              var canvas = doc.createElement('canvas')
+              canvas.width = Math.max(1, Math.round(width * scale))
+              canvas.height = Math.max(1, Math.round(height * scale))
+              var context = canvas.getContext('2d')
+              context.fillStyle = '#ffffff'
+              context.fillRect(0, 0, canvas.width, canvas.height)
+              context.drawImage(image, 0, 0, canvas.width, canvas.height)
+              URL.revokeObjectURL(url)
+              canvas.toBlob(function (png) {
+                if (!png) { reject(new Error('无法生成 PNG')); return }
+                if (!navigator.clipboard || typeof window.ClipboardItem !== 'function') {
+                  reject(Object.assign(new Error('当前浏览器不支持直接复制图片，已改为下载 PNG'), { png: png }))
+                  return
+                }
+                navigator.clipboard.write([new window.ClipboardItem({ 'image/png': png })]).then(resolve, function (error) {
+                  reject(Object.assign(new Error('浏览器拒绝了复制图片：' + (error && error.message ? error.message : error)), { png: png }))
+                })
+              }, 'image/png')
+            } catch (error) {
+              URL.revokeObjectURL(url)
+              reject(error)
+            }
+          }
+          image.onerror = function () {
+            URL.revokeObjectURL(url)
+            reject(new Error('SVG 转 PNG 失败'))
+          }
+          image.src = url
+        })
+      }
+
       // 父组件通过 ref 控制预览：滚动同步与当前章节高亮。
       useEffect(function () {
         if (!props.api) return
         props.api.current = {
+          copyDiagram: copyDiagram,
           setRatio: function (ratio) {
             var frame = frameRef.current
             var win = frame && frame.contentWindow
@@ -1251,6 +1321,36 @@ window.__ModuleLoader__.load({
       },
         h('div', { className: 'adstudio-hint' }, '和 VS Code 的 AsciiDoc 扩展一样，全部用纯文本语法，右侧实时预览；左边工具条可以一键插入常用结构。'),
         h('div', { className: 'adstudio-cheat' }, groups),
+      )
+    }
+
+    function DrawioPanel(props) {
+      var blocks = props.blocks || []
+      return h('div', { className: 'adstudio-tree adstudio-diagrams' },
+        h('div', { className: 'adstudio-treehead' },
+          h('span', { className: 'adstudio-treehead-title' }, '图表'),
+          h('button', { className: 'adstudio-treebtn', title: '收起图表面板', onClick: props.onClose }, '×')),
+        blocks.length === 0
+          ? h('div', { className: 'adstudio-outline-empty' }, '还没有 draw.io 图。点上方「+ draw.io 图」，或插入一个 [drawio] 块。')
+          : h('div', { className: 'adstudio-diagram-list' }, blocks.map(function (block, index) {
+            var open = Boolean(props.expanded[block.id])
+            return h('div', { key: block.id, className: 'adstudio-diagram' + (open ? ' open' : '') },
+              h('div', { className: 'adstudio-diagram-title', title: block.head },
+                h('span', { className: 'adstudio-diagram-index' }, '图 ' + (index + 1)),
+                h('span', { className: 'adstudio-diagram-size' }, (block.head.match(/width\s*=\s*\d+/) || [''])[0]),
+              ),
+              h('div', { className: 'adstudio-diagram-actions' },
+                h('button', {
+                  className: 'adstudio-btn', onClick: function () { props.onToggle(block.id) },
+                  title: open ? '把源码折叠回一行' : '在编辑器里展开这个图块的 XML',
+                }, open ? '折叠源码' : '展开源码'),
+                h('button', { className: 'adstudio-btn', onClick: function () { props.onEdit(block.id) }, title: '打开 draw.io 画布修改这张图' }, '编辑'),
+                h('button', { className: 'adstudio-btn', onClick: function () { props.onCopySource(block) }, title: '复制这个图块的完整 XML' }, '复制源码'),
+                h('button', { className: 'adstudio-btn', onClick: function () { props.onCopyImage(index) }, title: '把预览里的这张图复制成 PNG 图片' }, '复制图片'),
+              ),
+            )
+          })),
+        h('div', { className: 'adstudio-picker-hint', style: { paddingTop: '8px' } }, '「复制源码」得到完整 draw.io XML，粘到 draw.io 里就是同一张图；「复制图片」直接得到 PNG，可粘到微信、文档或 PPT。'),
       )
     }
 
@@ -2299,7 +2399,7 @@ window.__ModuleLoader__.load({
         projectMenu: false, projectModal: '', gitOpen: false, confirmNew: false,
         saveMode: 'save', saveInitDir: '', saveInitName: '', treeOpen: false, outlineOpen: false, treeRefresh: 0,
         widthPct: 48, cursor: { start: 0, end: 0 }, dragging: false, drawioOpen: false,
-        viewMode: 'split', syncScroll: readSyncScroll(), cheatOpen: false,
+        viewMode: 'split', syncScroll: readSyncScroll(), cheatOpen: false, diagramOpen: false,
       })
       var ui = uiState[0]
       var setUi = uiState[1]
@@ -2309,7 +2409,10 @@ window.__ModuleLoader__.load({
       var foldState = useState(readFoldDrawio())
       var foldDrawio = foldState[0]
       var setFoldDrawio = foldState[1]
-      var folded = useMemo(function () { return foldDrawioBlocks(doc.source) }, [doc.source])
+      var expandedState = useState({})
+      var expandedBlocks = expandedState[0]
+      var setExpandedBlocks = expandedState[1]
+      var folded = useMemo(function () { return foldDrawioBlocks(doc.source, expandedBlocks) }, [doc.source, expandedBlocks])
       var editorSource = foldDrawio ? folded.display : doc.source
       var foldLines = useMemo(function () {
         var lines = {}
@@ -2537,6 +2640,63 @@ window.__ModuleLoader__.load({
         })
       }
 
+      var toggleBlockFold = function (id) {
+        setExpandedBlocks(function (prev) {
+          var next = Object.assign({}, prev)
+          if (next[id]) delete next[id]
+          else next[id] = true
+          return next
+        })
+      }
+
+      var copyBlockSource = function (block) {
+        var text = block.full || ''
+        var done = function () { showToast('已复制这张图的 draw.io 源码，粘到 draw.io 里就是同一张图', 'ok') }
+        var fallback = function () {
+          var area = document.createElement('textarea')
+          area.value = text
+          area.style.position = 'fixed'
+          area.style.opacity = '0'
+          document.body.appendChild(area)
+          area.select()
+          var ok = false
+          try { ok = document.execCommand('copy') } catch (e) { ok = false }
+          area.remove()
+          if (ok) done()
+          else showToast('复制失败：请点「展开源码」后手动复制', 'error')
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done, fallback)
+        } else {
+          fallback()
+        }
+      }
+
+      var copyDiagramImage = function (index) {
+        var api = previewApi.current
+        if (!api || !api.copyDiagram) {
+          showToast('预览还没准备好，稍等一下再试', 'warn')
+          return
+        }
+        api.copyDiagram(index).then(function () {
+          showToast('已复制图片到剪贴板，可以直接粘贴到文档、微信或 PPT', 'ok')
+        }).catch(function (error) {
+          if (error && error.png) {
+            var url = URL.createObjectURL(error.png)
+            var link = document.createElement('a')
+            link.href = url
+            link.download = 'drawio-' + (index + 1) + '.png'
+            document.body.appendChild(link)
+            link.click()
+            link.remove()
+            setTimeout(function () { URL.revokeObjectURL(url) }, 4000)
+            showToast(error.message, 'warn')
+            return
+          }
+          showToast('复制图片失败：' + String(error && error.message ? error.message : error), 'error')
+        })
+      }
+
       var openBlockEditor = function (id) {
         var block = null
         for (var i = 0; i < folded.blocks.length; i += 1) {
@@ -2569,6 +2729,16 @@ window.__ModuleLoader__.load({
           if (!block) return prev
           var replacement = block.head + '\n----\n' + pretty + '\n----'
           if (prev.source.indexOf(block.full) === -1) return prev
+          if (expandedBlocks[current.id]) {
+            var nextId = hashText(block.head + '\u0000' + pretty)
+            setExpandedBlocks(function (prevExpanded) {
+              if (!prevExpanded[current.id]) return prevExpanded
+              var next = Object.assign({}, prevExpanded)
+              delete next[current.id]
+              next[nextId] = true
+              return next
+            })
+          }
           return Object.assign({}, prev, { source: prev.source.replace(block.full, replacement) })
         })
         showToast('已更新 draw.io 图，预览会自动刷新', 'ok')
@@ -3030,13 +3200,13 @@ window.__ModuleLoader__.load({
                   onClick: toggleOutline,
                   title: '显示/隐藏文档大纲（按标题层级，点击跳转）',
                 }, ui.outlineOpen ? '收起大纲' : '大纲'),
+                h('button', {
+                  className: 'adstudio-navbtn' + (ui.diagramOpen ? ' on' : ''),
+                  onClick: function () { setUi(function (prev) { return Object.assign({}, prev, { diagramOpen: !prev.diagramOpen }) }) },
+                  title: '显示/隐藏 draw.io 图列表面板（展开源码、编辑、复制源码或图片）',
+                }, ui.diagramOpen ? '收起图表' : '图表'),
               ),
-              h('button', {
-                className: 'adstudio-navbtn' + (foldDrawio ? ' on' : ''),
-                onClick: toggleFoldDrawio,
-                title: foldDrawio ? 'draw.io 源码已折叠，点击展开原始 XML' : '把 draw.io 块的 XML 折叠成一行，点击那一行即可进编辑器修改',
-              }, foldDrawio ? '已折叠图表' : '折叠图表'),
-              h('span', { className: 'adstudio-hint' }, 'Ctrl+S 保存 · Ctrl+Enter 刷新 · Ctrl+B/I/M 格式'),
+              h('span', { className: 'adstudio-hint adstudio-panehead-hint' }, 'Ctrl+S 保存 · Ctrl+Enter 刷新'),
             ),
             h('div', { className: 'adstudio-editor-main' },
               ui.treeOpen && (doc.root || project.root) ? h(ProjectTree, {
@@ -3052,6 +3222,15 @@ window.__ModuleLoader__.load({
                 onJump: jumpToHeading,
                 onClose: function () { setUi(function (prev) { return Object.assign({}, prev, { outlineOpen: false }) }) },
               }) : null,
+              ui.diagramOpen ? h(DrawioPanel, {
+                blocks: folded.blocks,
+                expanded: expandedBlocks,
+                onToggle: toggleBlockFold,
+                onEdit: openBlockEditor,
+                onCopySource: copyBlockSource,
+                onCopyImage: copyDiagramImage,
+                onClose: function () { setUi(function (prev) { return Object.assign({}, prev, { diagramOpen: false }) }) },
+              }) : null,
               h(Editor, {
                 s: { source: editorSource },
                 cursor: ui.cursor,
@@ -3064,6 +3243,8 @@ window.__ModuleLoader__.load({
                 onRenderNow: function () { requestRender(doc.source) },
                 onRatio: ratioFromEditor,
                 onCheat: function () { setUi(function (prev) { return Object.assign({}, prev, { cheatOpen: true }) }) },
+                foldDrawio: foldDrawio,
+                onToggleFold: toggleFoldDrawio,
               }),
             ),
           ),
