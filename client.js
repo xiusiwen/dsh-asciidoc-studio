@@ -134,6 +134,33 @@ window.__ModuleLoader__.load({
       return match ? match[1] : ''
     }
 
+    function readChatOpen() {
+      try {
+        if (localStorage.getItem('adstudio:chat-open:v1') === '0') return false
+      } catch (e) { /* ignore */ }
+      return true
+    }
+
+    function readChatHistory() {
+      try {
+        var raw = localStorage.getItem('adstudio:chat:v1')
+        if (!raw) return { messages: [], busy: false, error: '' }
+        var parsed = JSON.parse(raw)
+        var messages = Array.isArray(parsed && parsed.messages) ? parsed.messages : []
+        return {
+          messages: messages.filter(function (message) {
+            return message && (message.role === 'user' || message.role === 'assistant') && typeof message.content === 'string'
+          }).slice(-40).map(function (message) {
+            return { id: message.id || 'm' + Math.random().toString(36).slice(2), role: message.role, content: message.content, streaming: false }
+          }),
+          busy: false,
+          error: '',
+        }
+      } catch (e) {
+        return { messages: [], busy: false, error: '' }
+      }
+    }
+
     function readFoldDrawio() {
       try {
         if (localStorage.getItem('adstudio:fold-drawio:v1') === '0') return false
@@ -609,7 +636,48 @@ window.__ModuleLoader__.load({
   padding: 0 4px; margin-left: 4px; border-radius: 8px; font-size: 10px; line-height: 1;
   background: var(--dsw-alias-brand-primary, #2563eb); color: #fff;
 }
+.adstudio-chat {
+  flex: 0 0 340px; width: 340px; display: flex; flex-direction: column; min-height: 0;
+  border-left: 1px solid var(--dsw-alias-border-l1, #e5e7eb);
+  background: var(--dsw-alias-bg-layer-1, #fbfbfc);
+}
+.adstudio-chat-head {
+  display: flex; align-items: center; gap: 6px; padding: 5px 8px; flex: none;
+  border-bottom: 1px solid var(--dsw-alias-border-l1, #e5e7eb);
+}
+.adstudio-chat-title { font-size: 12px; font-weight: 600; white-space: nowrap; }
+.adstudio-chat-model {
+  height: 22px; max-width: 150px; min-width: 0; font-size: 11px; border-radius: 5px;
+  border: 1px solid var(--dsw-alias-border-l1, #d8dee4); background: var(--dsw-alias-bg-base, #fff);
+  color: inherit; padding: 0 3px;
+}
+.adstudio-chat-list { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+.adstudio-chat-empty { display: flex; flex-direction: column; gap: 10px; }
+.adstudio-chat-empty-title { font-size: 12.5px; font-weight: 600; }
+.adstudio-chat-presets { display: flex; flex-direction: column; gap: 6px; }
+.adstudio-msg { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.adstudio-msg-role { font-size: 10.5px; color: var(--dsw-alias-label-tertiary, #9ca3af); }
+.adstudio-msg-body {
+  font-size: 12.5px; line-height: 1.72; white-space: pre-wrap; word-break: break-word;
+  padding: 8px 10px; border-radius: 8px; background: var(--dsw-alias-bg-base, #fff);
+  border: 1px solid var(--dsw-alias-border-l1, #e5e7eb);
+}
+.adstudio-msg.user .adstudio-msg-body { background: var(--dsw-alias-bg-layer-2, #eef2ff); border-color: transparent; }
+.adstudio-msg-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+.adstudio-msg-actions .adstudio-btn { height: 22px; font-size: 11.5px; padding: 0 7px; }
+.adstudio-chat-input {
+  flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px;
+  border-top: 1px solid var(--dsw-alias-border-l1, #e5e7eb);
+}
+.adstudio-chat-text {
+  width: 100%; min-height: 62px; max-height: 160px; resize: vertical; border-radius: 8px; padding: 7px 9px;
+  font: inherit; font-size: 12.5px; line-height: 1.6; outline: none; color: inherit;
+  border: 1px solid var(--dsw-alias-border-l1, #d8dee4); background: var(--dsw-alias-bg-base, #fff);
+}
+.adstudio-chat-text:focus { border-color: var(--dsw-alias-brand-primary, #4176e6); }
+.adstudio-chat-actions { display: flex; align-items: center; gap: 6px; }
 @media (max-width: 780px) {
+  .adstudio-chat { flex: 0 0 auto; width: 100%; border-left: 0; border-top: 1px solid var(--dsw-alias-border-l1, #e5e7eb); max-height: 42vh; }
   .adstudio-body { flex-direction: column; }
   .adstudio-pane.editor { width: 100% !important; flex: 0 0 46% !important; border-right: 0; border-bottom: 1px solid var(--dsw-alias-border-l1, #e5e7eb); }
   .adstudio-divider { display: none; }
@@ -790,7 +858,7 @@ window.__ModuleLoader__.load({
           h('button', { className: 'adstudio-btn', onClick: props.onOpen, title: '从工作区或项目打开 .adoc' }, '打开'),
           h('button', { className: 'adstudio-btn', onClick: props.onSave, title: '保存到工作区 (Ctrl+S)' }, '保存'),
           h('button', { className: 'adstudio-btn', onClick: props.onSaveAs, title: '保存为新的 .adoc 文件' }, '另存为'),
-          h('button', { className: 'adstudio-btn', onClick: props.onAi, title: '根据提示词生成文档' }, 'AI 写作'),
+          h('button', { className: 'adstudio-btn' + (props.chatOpen ? ' active' : ''), onClick: props.onChat, title: '右侧 AI 对话栏（常驻，不会自动改文档）' }, 'AI 对话'),
           h('button', { className: 'adstudio-btn primary', onClick: props.onPdf, disabled: s.pdfBusy || !s.source.trim() },
             s.pdfBusy ? h('span', { className: 'adstudio-spin' }) : null,
             s.pdfBusy ? '生成中…' : '生成 PDF'),
@@ -1386,101 +1454,96 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function AiDialog(props) {
+    var CHAT_PRESETS = [
+      '把这个想法整理成一份产品需求文档：背景、目标、功能清单、mermaid 架构图、里程碑，中文。',
+      '给当前文档补一张 mermaid 时序图，说明下单流程，插在文档末尾。',
+      '检查当前文档的结构和措辞，列出 3 条具体修改建议。',
+    ]
+
+    function ChatPanel(props) {
       var s = props.s
-      var draft = useState('')
-      var prompt = draft[0]
-      var setPrompt = draft[1]
-      var previewRef = useRef(null)
-      var presets = [
-        '写一份《智能客服工作台》产品需求文档，包含背景、目标、功能列表、架构图（mermaid）、风险与里程碑，中文。',
-        '写一份系统设计文档，介绍一个基于 PostgreSQL 的订单服务，包含时序图、部署架构 draw.io 图、接口表和容量估算。',
-        '写一份项目周报，列出本周进展、风险、下周计划，使用表格和提示块。',
-      ]
-      var models = s.models || { loading: false, providers: [], default: null, error: '' }
-      var providers = models.providers || []
-      var current = s.model || {}
-      var providerId = current.provider || (models.default && models.default.provider) || (providers[0] && providers[0].id) || ''
-      var provider = null
-      for (var i = 0; i < providers.length; i += 1) { if (providers[i].id === providerId) { provider = providers[i]; break } }
-      var modelId = current.model || (models.default && models.default.provider === providerId ? models.default.model : '')
-      var modelOptions = provider ? provider.models : []
-      if (modelId === '' && modelOptions.length > 0) modelId = modelOptions[0].id
-      var changeModel = function (nextProvider, nextModel) {
-        props.onModelChange({ provider: nextProvider, model: nextModel })
-      }
+      var draftState = useState('')
+      var draft = draftState[0]
+      var setDraft = draftState[1]
+      var listRef = useRef(null)
       useEffect(function () {
-        var node = previewRef.current
+        var node = listRef.current
         if (node) node.scrollTop = node.scrollHeight
-      }, [s.aiText])
-      return h(Modal, {
-        title: 'AI 写作',
-        busy: s.aiBusy,
-        onClose: props.onClose,
-        headExtra: h('span', { className: 'adstudio-hint' }, s.aiBusy ? '生成中，可点下方停止' : (s.aiProvider ? s.aiProvider + ' / ' + s.aiModel : '使用默认模型')),
-        footer: [
-          h('button', { key: 'close', className: 'adstudio-btn', onClick: props.onClose, disabled: s.aiBusy }, '取消'),
-          s.aiBusy ? h('button', { key: 'stop', className: 'adstudio-btn danger', onClick: props.onStop }, '停止生成') : null,
-          h('button', {
-            key: 'go', className: 'adstudio-btn primary',
-            disabled: s.aiBusy || prompt.trim() === '',
-            onClick: function () { props.onGenerate(prompt, { provider: providerId, model: modelId }) },
-          }, s.aiBusy ? '生成中…' : '生成文档'),
-        ],
-      },
-        h('div', { className: 'adstudio-inline', style: { alignItems: 'flex-end' } },
-          h('div', { className: 'adstudio-field' },
-            h('div', { className: 'adstudio-label' }, '服务提供方'),
-            h('select', {
-              className: 'adstudio-select', value: providerId, disabled: s.aiBusy || models.loading,
-              onChange: function (event) {
-                var nextProvider = event.target.value
-                var next = providers.filter(function (item) { return item.id === nextProvider })[0]
-                changeModel(nextProvider, next && next.models[0] ? next.models[0].id : '')
-              },
-            }, providers.length === 0
-              ? h('option', { value: '' }, models.loading ? '正在读取模型…' : '没有可用模型')
-              : providers.map(function (item) { return h('option', { key: item.id, value: item.id }, item.name || item.id) })),
-          ),
-          h('div', { className: 'adstudio-field' },
-            h('div', { className: 'adstudio-label' }, '模型'),
-            h('select', {
-              className: 'adstudio-select', value: modelId, disabled: s.aiBusy || !provider || modelOptions.length === 0,
-              onChange: function (event) { changeModel(providerId, event.target.value) },
-            }, modelOptions.length === 0
-              ? h('option', { value: '' }, '默认模型')
-              : modelOptions.map(function (item) { return h('option', { key: item.id, value: item.id }, item.name || item.id) })),
-          ),
-          models.default && models.default.provider && models.default.provider === providerId
-            ? h('button', {
-              className: 'adstudio-btn', style: { height: '32px' },
-              disabled: s.aiBusy,
-              title: '使用会话默认模型',
-              onClick: function () { changeModel(models.default.provider, models.default.model) },
-            }, '用默认模型')
-            : null,
+      }, [s.messages, s.busy])
+      var send = function () {
+        var text = draft.trim()
+        if (text === '' || s.busy) return
+        setDraft('')
+        props.onSend(text)
+      }
+      var onKeyDown = function (event) {
+        if (event.key === 'Enter' && !event.shiftKey) {
+          event.preventDefault()
+          send()
+        }
+      }
+      return h('aside', { className: 'adstudio-chat' },
+        h('div', { className: 'adstudio-chat-head' },
+          h('span', { className: 'adstudio-chat-title' }, 'AI 对话'),
+          h('span', { className: 'adstudio-spacer' }),
+          props.modelOptions.length > 0 ? h('select', {
+            className: 'adstudio-chat-model',
+            value: props.modelValue,
+            title: '选择模型',
+            disabled: s.busy,
+            onChange: function (event) { props.onModelChange(event.target.value) },
+          }, props.modelOptions.map(function (item) {
+            return h('option', { key: item.value, value: item.value }, item.label)
+          })) : h('span', { className: 'adstudio-hint' }, props.modelsLoading ? '读取模型…' : '默认模型'),
+          h('button', { className: 'adstudio-treebtn', title: '清空对话记录', onClick: props.onClear, disabled: s.busy }, '⟲'),
+          h('button', { className: 'adstudio-treebtn', title: '收起对话栏', onClick: props.onClose }, '×'),
         ),
-        models.error ? h('div', { className: 'adstudio-hint', style: { color: 'var(--dsw-alias-state-warn-primary, #d29922)' } }, models.error) : null,
-        h('div', { className: 'adstudio-label' }, '提示词'),
-        h('textarea', {
-          className: 'adstudio-text', value: prompt, autoFocus: true,
-          placeholder: '例如：写一份 API 网关的设计文档，包含架构图、时序图、部署清单，中文。',
-          onChange: function (event) { setPrompt(event.target.value) },
-        }),
-        h('div', { className: 'adstudio-hint' }, '点击下面的示例快速填入：'),
-        h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
-          presets.map(function (text, index) {
-            return h('button', {
-              key: index, className: 'adstudio-btn', style: { height: 'auto', padding: '6px 9px', textAlign: 'left', whiteSpace: 'normal' },
-              onClick: function () { setPrompt(text) },
-            }, text)
+        h('div', { className: 'adstudio-chat-list', ref: listRef },
+          s.messages.length === 0
+            ? h('div', { className: 'adstudio-chat-empty' },
+              h('div', { className: 'adstudio-chat-empty-title' }, '让 AI 帮你写、改、查这份文档'),
+              h('div', { className: 'adstudio-hint' }, '对话只显示在这里，不会自动改动文档；满意后点消息下面的「插入到光标」或「替换全文」。'),
+              h('div', { className: 'adstudio-chat-presets' }, CHAT_PRESETS.map(function (text, index) {
+                return h('button', {
+                  key: index, className: 'adstudio-btn', style: { height: 'auto', padding: '6px 9px', textAlign: 'left', whiteSpace: 'normal' },
+                  onClick: function () { setDraft(text) },
+                }, text)
+              })),
+            )
+            : s.messages.map(function (message) {
+              var isUser = message.role === 'user'
+              return h('div', { key: message.id, className: 'adstudio-msg ' + (isUser ? 'user' : 'ai') },
+                h('div', { className: 'adstudio-msg-role' }, isUser ? '你' : 'AI'),
+                h('div', { className: 'adstudio-msg-body' }, message.content || (message.streaming ? '正在生成…' : '')),
+                !isUser && !message.streaming && message.content
+                  ? h('div', { className: 'adstudio-msg-actions' },
+                    h('button', { className: 'adstudio-btn', onClick: function () { props.onInsert(message.content) }, title: '把这段内容插到编辑器光标处' }, '插入到光标'),
+                    h('button', { className: 'adstudio-btn', onClick: function () { props.onReplace(message.content) }, title: '用这段内容替换整篇文档' }, '替换全文'),
+                    h('button', { className: 'adstudio-btn', onClick: function () { props.onCopy(message.content) }, title: '复制这段内容' }, '复制'),
+                  )
+                  : null,
+                !isUser && message.streaming
+                  ? h('div', { className: 'adstudio-msg-actions' }, h('button', { className: 'adstudio-btn danger', onClick: props.onStop }, '停止生成'))
+                  : null,
+              )
+            }),
+          s.error ? h('div', { className: 'adstudio-warn' }, s.error) : null,
+        ),
+        h('div', { className: 'adstudio-chat-input' },
+          h('textarea', {
+            className: 'adstudio-chat-text',
+            value: draft,
+            rows: 3,
+            placeholder: '例如：把这段需求整理成 PRD，并加一张 mermaid 架构图',
+            onChange: function (event) { setDraft(event.target.value) },
+            onKeyDown: onKeyDown,
           }),
+          h('div', { className: 'adstudio-chat-actions' },
+            h('span', { className: 'adstudio-hint' }, 'Enter 发送 · Shift+Enter 换行'),
+            h('span', { className: 'adstudio-spacer' }),
+            h('button', { className: 'adstudio-btn primary', disabled: s.busy || draft.trim() === '', onClick: send }, s.busy ? '生成中…' : '发送'),
+          ),
         ),
-        s.aiError ? h('div', { className: 'adstudio-warn', style: { border: '1px solid var(--dsw-alias-state-error-secondary, #f3c2bf)', borderRadius: '6px' } }, s.aiError) : null,
-        s.aiBusy || s.aiText ? h('div', null,
-          h('div', { className: 'adstudio-label', style: { marginBottom: '4px' } }, '生成内容（' + s.aiChars + ' 字）'),
-          h('pre', { className: 'adstudio-ai-preview', ref: previewRef }, s.aiText || '正在等待第一个字符…'),
-        ) : null,
       )
     }
 
@@ -2394,7 +2457,7 @@ window.__ModuleLoader__.load({
       var setEngine = engineState[1]
 
       var uiState = useState({
-        aiOpen: false, aiBusy: false, aiChars: 0, aiText: '', aiError: '', aiProvider: '', aiModel: '',
+        chatOpen: readChatOpen(),
         pdfOpen: false, pdfBusy: false, settingsOpen: false, openOpen: false, saveAsOpen: false,
         projectMenu: false, projectModal: '', gitOpen: false, confirmNew: false,
         saveMode: 'save', saveInitDir: '', saveInitName: '', treeOpen: false, outlineOpen: false, treeRefresh: 0,
@@ -2430,6 +2493,10 @@ window.__ModuleLoader__.load({
       var activeHeading = useMemo(function () { return headingIndexForLine(headings, cursorLine) }, [headings, cursorLine])
       var editorApi = useRef(null)
       var previewApi = useRef(null)
+      var chatState = useState(readChatHistory())
+      var chat = chatState[0]
+      var setChat = chatState[1]
+      var chatAbort = useRef(null)
       var editBlockState = useState(null)
       var editBlock = editBlockState[0]
       var setEditBlock = editBlockState[1]
@@ -2452,7 +2519,6 @@ window.__ModuleLoader__.load({
 
       var seq = useRef(0)
       var abort = useRef(null)
-      var aiAbort = useRef(null)
       var mounted = useRef(true)
       var debouncedSource = useDebounced(doc.source, 650)
       var dirty = doc.source !== baseline
@@ -2464,7 +2530,6 @@ window.__ModuleLoader__.load({
         return function () {
           mounted.current = false
           if (abort.current) abort.current.abort()
-          if (aiAbort.current) aiAbort.current.abort()
           document.title = previousTitle
         }
       }, [])
@@ -2990,27 +3055,27 @@ window.__ModuleLoader__.load({
           })
       }
 
-      var stopAi = function () {
-        if (aiAbort.current) aiAbort.current.abort()
-      }
-
-      var generate = function (prompt, selection) {
-        var baseSource = doc.source
-        if (dirty && doc.source !== SAMPLE) {
-          if (!window.confirm('生成会覆盖当前未保存的内容，继续？')) return
-        }
+      var sendChat = function (text) {
+        var content = String(text || '').trim()
+        if (content === '' || chat.busy) return
+        var stamp = Date.now().toString(36)
+        var userMessage = { id: 'u' + stamp, role: 'user', content: content }
+        var assistantId = 'a' + stamp
+        var base = chat.messages.concat([userMessage])
+        setChat({ messages: base.concat([{ id: assistantId, role: 'assistant', content: '', streaming: true }]), busy: true, error: '' })
         var controller = new AbortController()
-        aiAbort.current = controller
-        setUi(function (prev) { return Object.assign({}, prev, { aiBusy: true, aiChars: 0, aiText: '', aiError: '', aiOpen: true }) })
-        var pending = ''
-        var buffer = ''
-        var lastPaint = 0
-        var payload = { prompt: prompt }
-        if (selection && selection.provider && selection.model) {
-          payload.provider = selection.provider
-          payload.model = selection.model
+        chatAbort.current = controller
+        var payload = {
+          messages: base.map(function (message) { return { role: message.role, content: message.content } }),
+          source: doc.source,
+          filePath: doc.filePath || '',
         }
-        fetch(API + '/ai', {
+        if (modelChoice && modelChoice.provider && modelChoice.model) {
+          payload.provider = modelChoice.provider
+          payload.model = modelChoice.model
+        }
+        var buffer = ''
+        fetch(API + '/chat', {
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'content-type': 'application/json' },
@@ -3033,20 +3098,18 @@ window.__ModuleLoader__.load({
               pieces.forEach(function (piece) {
                 var line = piece.split('\n').filter(function (item) { return item.indexOf('data:') === 0 })[0]
                 if (!line) return
-                var payload
-                try { payload = JSON.parse(line.slice(5).trim()) } catch (e) { return }
-                if (payload.type === 'start') {
-                  setUi(function (prev) { return Object.assign({}, prev, { aiProvider: payload.provider, aiModel: payload.model }) })
-                } else if (payload.type === 'delta') {
-                  pending += payload.text
-                  setSource(pending)
-                  var now = Date.now()
-                  if (now - lastPaint > 120) {
-                    lastPaint = now
-                    setUi(function (prev) { return Object.assign({}, prev, { aiChars: pending.length, aiText: pending }) })
-                  }
-                } else if (payload.type === 'error') {
-                  throw new Error(payload.message || '生成失败')
+                var event
+                try { event = JSON.parse(line.slice(5).trim()) } catch (e) { return }
+                if (event.type === 'delta' && typeof event.text === 'string' && event.text !== '') {
+                  setChat(function (prev) {
+                    return Object.assign({}, prev, {
+                      messages: prev.messages.map(function (message) {
+                        return message.id === assistantId ? Object.assign({}, message, { content: message.content + event.text }) : message
+                      }),
+                    })
+                  })
+                } else if (event.type === 'error') {
+                  throw new Error(event.message || '生成失败')
                 }
               })
               return pump()
@@ -3055,21 +3118,85 @@ window.__ModuleLoader__.load({
           return pump()
         }).then(function () {
           if (!mounted.current) return
-          setUi(function (prev) {
-            return Object.assign({}, prev, { aiBusy: false, aiOpen: false, aiChars: pending.length, aiText: pending })
+          setChat(function (prev) {
+            return Object.assign({}, prev, {
+              busy: false,
+              messages: prev.messages.map(function (message) {
+                return message.id === assistantId ? Object.assign({}, message, { streaming: false }) : message
+              }),
+            })
           })
-          showToast('已生成 ' + pending.length + ' 字，可直接继续编辑或另存为文件', 'ok', '撤销生成', function () {
-            setSource(baseSource)
-            setUi(function (prev) { return Object.assign({}, prev, { aiText: '' }) })
-          }, 8000)
-        }).catch(function (err) {
+        }).catch(function (error) {
           if (!mounted.current) return
-          if (err && err.name === 'AbortError') {
-            setUi(function (prev) { return Object.assign({}, prev, { aiBusy: false, aiChars: pending.length, aiText: pending }) })
-            showToast('已停止生成，保留已生成的内容', 'warn')
-            return
-          }
-          setUi(function (prev) { return Object.assign({}, prev, { aiBusy: false, aiError: String(err && err.message ? err.message : err) }) })
+          var aborted = error && error.name === 'AbortError'
+          setChat(function (prev) {
+            return Object.assign({}, prev, {
+              busy: false,
+              error: aborted ? '' : String(error && error.message ? error.message : error),
+              messages: prev.messages.map(function (message) {
+                if (message.id !== assistantId) return message
+                return Object.assign({}, message, {
+                  streaming: false,
+                  content: message.content || (aborted ? '（已停止生成）' : ''),
+                })
+              }),
+            })
+          })
+        })
+      }
+
+      var stopChat = function () {
+        if (chatAbort.current) chatAbort.current.abort()
+      }
+
+      var clearChat = function () {
+        setChat({ messages: [], busy: false, error: '' })
+      }
+
+      var insertChatText = function (text) {
+        var value = String(text || '').trim()
+        if (value === '') return
+        var display = foldDrawio ? folded.display : doc.source
+        var start = foldDrawio ? displayOffsetToReal(display, folded.blocks, ui.cursor.start) : ui.cursor.start
+        var end = foldDrawio ? displayOffsetToReal(display, folded.blocks, ui.cursor.end) : ui.cursor.end
+        var prefix = doc.source.slice(0, start)
+        var suffix = doc.source.slice(end)
+        var block = value + '\n'
+        if (prefix !== '' && !/\n$/.test(prefix)) block = '\n' + block
+        if (suffix !== '' && !/^\n/.test(suffix)) block = block + '\n'
+        setSource(prefix + block + suffix)
+        setUi(function (prev) { return Object.assign({}, prev, { cursor: { start: 0, end: 0 } }) })
+        showToast('已把对话内容插入到光标位置', 'ok')
+      }
+
+      var replaceWithChatText = function (text) {
+        var value = String(text || '').trim()
+        if (value === '') return
+        setSource(value + '\n')
+        setUi(function (prev) { return Object.assign({}, prev, { cursor: { start: 0, end: 0 } }) })
+        showToast('已用对话内容替换全文', 'ok')
+      }
+
+      var copyChatText = function (text) {
+        var value = String(text || '')
+        var done = function () { showToast('已复制到剪贴板', 'ok') }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(value).then(done, function () { showToast('复制被浏览器拒绝', 'error') })
+        } else {
+          var area = document.createElement('textarea')
+          area.value = value
+          document.body.appendChild(area)
+          area.select()
+          try { document.execCommand('copy'); done() } catch (e) { showToast('复制失败', 'error') }
+          area.remove()
+        }
+      }
+
+      var toggleChat = function () {
+        setUi(function (prev) {
+          var next = !prev.chatOpen
+          try { localStorage.setItem('adstudio:chat-open:v1', next ? '1' : '0') } catch (e) { /* ignore */ }
+          return Object.assign({}, prev, { chatOpen: next })
         })
       }
 
@@ -3144,6 +3271,34 @@ window.__ModuleLoader__.load({
         if (api && api.jumpToLine) api.jumpToLine(line, 1)
       }
 
+      var chatModelOptions = useMemo(function () {
+        var options = []
+        ;(models.providers || []).forEach(function (provider) {
+          ;(provider.models || []).forEach(function (model) {
+            options.push({
+              value: provider.id + '::' + model.id,
+              label: (provider.name || provider.id) + ' / ' + (model.name || model.id),
+            })
+          })
+        })
+        return options
+      }, [models])
+
+      var chatModelValue = modelChoice && modelChoice.provider && modelChoice.model
+        ? modelChoice.provider + '::' + modelChoice.model
+        : (chatModelOptions[0] ? chatModelOptions[0].value : '')
+
+      useEffect(function () {
+        try {
+          var stored = chat.messages.slice(-40).map(function (message) {
+            return { id: message.id, role: message.role, content: message.content }
+          })
+          localStorage.setItem('adstudio:chat:v1', JSON.stringify({ messages: stored }))
+        } catch (e) { /* ignore */ }
+      }, [chat.messages])
+
+      useEffect(function () { loadModels() }, [loadModels])
+
       var displayPath = doc.filePath || ''
       if (doc.root && displayPath.indexOf(doc.root) === 0) {
         displayPath = displayPath.slice(doc.root.length).replace(/^\/+/, '') || '.'
@@ -3166,10 +3321,8 @@ window.__ModuleLoader__.load({
           treeOpen: ui.treeOpen,
           viewMode: ui.viewMode,
           onView: setView,
-          onAi: function () {
-            loadModels()
-            setUi(function (prev) { return Object.assign({}, prev, { aiOpen: true, aiError: '', aiText: '' }) })
-          },
+          onChat: toggleChat,
+          chatOpen: ui.chatOpen,
           onPdf: generatePdf,
           onProject: function () { setUi(function (prev) { return Object.assign({}, prev, { projectMenu: true }) }) },
           onGit: function () { setUi(function (prev) { return Object.assign({}, prev, { gitOpen: true }) }) },
@@ -3276,6 +3429,28 @@ window.__ModuleLoader__.load({
             onRatio: ratioFromPreview,
             onRetry: function () { requestRender(doc.source) },
           }),
+          ui.chatOpen ? h(ChatPanel, {
+            key: 'chat',
+            s: { messages: chat.messages, busy: chat.busy, error: chat.error },
+            models: models,
+            modelsLoading: models.loading,
+            modelOptions: chatModelOptions,
+            modelValue: chatModelValue,
+            onModelChange: function (value) {
+              var parts = String(value).split('::')
+              if (parts.length !== 2) return
+              var next = { provider: parts[0], model: parts[1] }
+              setModelChoice(next)
+              try { localStorage.setItem('adstudio:model:v1', JSON.stringify(next)) } catch (e) { /* ignore */ }
+            },
+            onSend: sendChat,
+            onStop: stopChat,
+            onClear: clearChat,
+            onInsert: insertChatText,
+            onReplace: replaceWithChatText,
+            onCopy: copyChatText,
+            onClose: toggleChat,
+          }) : null,
         ),
         h(StatusBar, {
           s: {
@@ -3285,19 +3460,6 @@ window.__ModuleLoader__.load({
             filePath: doc.filePath, autosaveSeconds: engine.autosaveSeconds, autoSavedAt: autoSavedAt,
           },
         }),
-        ui.aiOpen ? h(AiDialog, {
-          s: {
-            aiBusy: ui.aiBusy, aiChars: ui.aiChars, aiText: ui.aiText, aiError: ui.aiError,
-            aiProvider: ui.aiProvider, aiModel: ui.aiModel, models: models, model: modelChoice,
-          },
-          onModelChange: function (next) {
-            setModelChoice(next)
-            try { localStorage.setItem('adstudio:model:v1', JSON.stringify(next)) } catch (e) { /* ignore */ }
-          },
-          onClose: function () { if (!ui.aiBusy) setUi(function (prev) { return Object.assign({}, prev, { aiOpen: false }) }) },
-          onStop: stopAi,
-          onGenerate: generate,
-        }) : null,
         ui.pdfOpen ? h(PdfDialog, {
           s: { pdfUrl: pdf.url, pdfName: pdf.name, pdfBytes: pdf.bytes, pdfWarnings: pdf.warnings },
           onClose: function () { setUi(function (prev) { return Object.assign({}, prev, { pdfOpen: false }) }) },

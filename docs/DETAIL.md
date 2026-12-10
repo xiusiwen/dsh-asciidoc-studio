@@ -77,3 +77,11 @@
 - 「复制源码」：复制完整块（含 `[drawio,…]` 与 `----` 围栏），粘到 draw.io 即可还原同一张图。
 - 「复制图片」：取预览 iframe 里对应 `.drawio svg`，序列化后用 canvas 转 PNG 写入系统剪贴板（`ClipboardItem`）；浏览器不支持或非安全上下文时自动下载 `drawio-N.png`。drawio viewer 产出的 SVG 不含 `foreignObject`，所以 canvas 不会被污染。
 - 编辑后块内容变化会生成新的折叠 id，展开状态按新 id 继承，避免「编辑完突然折叠」。
+
+## AI 对话常驻面板（0.6.0）
+
+- 旧的「AI 写作」弹窗、`/api/ai` 流式写回编辑器的行为已移除：AI 生成时不再自动覆盖文档。现在工作台右侧常驻 `ChatPanel`（`adstudio-chat`，默认展开，开关与历史存 `localStorage: adstudio:chat-open:v1` / `adstudio:chat:v1`）。
+- 新增 `POST /asciidoc-studio/api/chat`：接收 `messages`（最近 16 条）+ `source`（当前文档，截断 16000 字）+ `filePath` + 可选 `provider`/`model`，以 SSE 返回 `start`/`delta`/`done`/`error`。系统提示明确：回复只进聊天面板，用户点「插入到光标」或「替换全文」才写入文档；需要文档正文时直接输出 AsciiDoc（含 `[mermaid]`/`[drawio]`/`[plantuml]`/`[source]` 等块）。
+- 每条 AI 消息下有三个动作：插入到光标（含折叠映射，drawio 折叠时也能定位到真实偏移）、替换全文、复制。生成中可停止。
+- 模型选择沿用 `/api/models` 与 `adstudio:model:v1`，在对话框头部下拉切换。
+- 说明：当前对话直接调用 DSH 的 `llm` 服务（带文档上下文），不会执行 DSH 的工具/技能/MCP；要真正调用它们，需要把请求路由到一个 DSH agent 会话，属于下一步的架构改动。

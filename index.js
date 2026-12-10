@@ -909,7 +909,107 @@ function apply(ctx, config = {}) {
     }
     res.end()
   })
+
+  register(routePath('/api/chat'), async (req, res) => {
+    const rejection = ctx.connection?.requestRejection?.(req)
+    if (rejection !== undefined && rejection !== null) {
+      res.statusCode = rejection
+      res.end()
+      return
+    }
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { error: 'method not allowed' })
+      return
+    }
+    let body
+    try {
+      body = await readJson(req)
+    } catch {
+      sendJson(res, 400, { error: '请求体不是合法的 JSON。' })
+      return
+    }
+    const history = Array.isArray(body.messages) ? body.messages : []
+    const messages = history
+      .filter((item) => item && (item.role === 'user' || item.role === 'assistant') && typeof item.content === 'string')
+      .slice(-16)
+      .map((item) => ({ role: item.role, content: item.content.slice(0, 12000) }))
+      .filter((item) => item.content.trim() !== '')
+    if (messages.length === 0 || messages[messages.length - 1].role !== 'user') {
+      sendJson(res, 400, { error: '最后一条消息必须是用户提问。' })
+      return
+    }
+    const llm = ctx.get?.('llm')
+    if (!llm) {
+      sendJson(res, 503, { error: '当前 DSH 没有可用的模型服务。' })
+      return
+    }
+
+    let selection
+    try {
+      if (typeof body.provider === 'string' && typeof body.model === 'string' && body.provider && body.model) {
+        selection = { provider: body.provider, model: body.model }
+      } else {
+        const agentDefault = ctx.get?.('agentDefaultModel')
+        selection = agentDefault?.currentSelection?.() ?? undefined
+      }
+    } catch {
+      selection = undefined
+    }
+    if (!selection?.provider || !selection?.model) {
+      sendJson(res, 503, { error: '没有可用的默认模型，请先在 DSH 里选择一个模型。' })
+      return
+    }
+
+    const documentText = typeof body.source === 'string' ? body.source.slice(0, 16000) : ''
+    const fileLabel = typeof body.filePath === 'string' && body.filePath ? body.filePath : '（未保存的新文档）'
+    const system = [
+      '你是 DeepSeek Harness 里 AsciiDoc 工作台的写作助手。回答显示在右侧聊天面板里，不会自动写入文档；只有用户点「插入到光标」或「替换全文」时，内容才会进入文档。',
+      '用户可能在写需求文档、设计文档、周报或技术说明。默认用简体中文回答，简洁、直接、可以分点。',
+      '当用户要文档内容时，直接输出可粘贴进 .adoc 文件的 AsciiDoc 正文：= 标题、== 节、---- 代码块、|=== 表格、* 列表，不要用 Markdown 代码围栏包住整篇，也不要在正文前后加解释性句子。',
+      '需要图示时用 AsciiDoc 原生图表块：[mermaid] + ---- 包 flowchart/sequenceDiagram，或 [plantuml]、[graphviz]、[drawio]（内嵌 mxGraphModel XML）。',
+      '需要给建议而不是正文时，用普通中文回答，不要输出整篇文档。',
+      '',
+      `当前文档：${fileLabel}`,
+      documentText ? `当前文档内容（可能被截断）：\n${documentText}` : '当前文档是空的。',
+    ].join('\n')
+
+    res.statusCode = 200
+    res.setHeader('content-type', 'text/event-stream; charset=utf-8')
+    res.setHeader('cache-control', 'no-store, no-transform')
+    res.setHeader('connection', 'keep-alive')
+    res.setHeader('x-accel-buffering', 'no')
+    res.write(`data: ${JSON.stringify({ type: 'start', provider: selection.provider, model: selection.model })}\n\n`)
+
+    const abort = new AbortController()
+    req.on('close', () => abort.abort())
+
+    try {
+      const stream = llm.stream({
+        provider: selection.provider,
+        model: selection.model,
+        system,
+        messages: messages.map((item) => ({ role: item.role, content: [{ type: 'text', text: item.content }] })),
+        maxTokens: 8000,
+        signal: abort.signal,
+      })
+      let output = ''
+      for await (const chunk of stream) {
+        if (abort.signal.aborted) break
+        if (chunk?.type === 'text-delta' && typeof chunk.text === 'string' && chunk.text !== '') {
+          output += chunk.text
+          res.write(`data: ${JSON.stringify({ type: 'delta', text: chunk.text })}\n\n`)
+        }
+      }
+      res.write(`data: ${JSON.stringify({ type: 'done', chars: output.length })}\n\n`)
+    } catch (error) {
+      const message = String(error?.message ?? error)
+      res.write(`data: ${JSON.stringify({ type: 'error', message })}\n\n`)
+      ctx.logger?.warn?.(`asciidoc-studio chat: ${message}`)
+    }
+    res.end()
+  })
 }
+
 
 export const name = 'asciidoc-studio'
 export const inject = ['webServer', 'connection']
