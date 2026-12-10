@@ -110,6 +110,10 @@ graph TD
 drawio::diagrams/architecture.drawio[]
 ```
 
+**mermaid 走本地渲染**：插件内置 mermaid 12，用本机 Chromium 直接出 SVG，不依赖 kroki.io（公共服务器上的 mermaid 后端经常 500 或要 30 秒以上）。其他类型（plantuml / graphviz / ditaa / erd / packetdiag / vega …）仍按设置里的 Kroki 服务渲染。
+
+渲染失败时预览里会出现红色提示框，写明原因（超时 / HTTP 400 的具体语法错误 / 空图），不会只剩一块空白；小图（PlantUML 这类一两百像素宽的）会自动放大到 520px 以内，大图保持原尺寸。
+
 Kroki 的图默认按生成结果的自然尺寸显示；如果图偏小（PlantUML、graphviz 常见），在块属性里写宽度即可放大到内容宽度内：
 
 ```asciidoc

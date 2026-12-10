@@ -1387,7 +1387,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'adstudio-hint' },
           'Chromium：' + (s.chromium ? '已找到（PDF 可用）' : '未找到（PDF 不可用）') + '。如未找到，可设置环境变量 DSH_CHROMIUM 指向浏览器可执行文件。',
           h('br'),
-          'Asciidoctor ' + (s.asciidoctor || '?') + ' · 工作区 ' + (s.workspaceRoot || '?') + ' · 沙箱 ' + (s.sandboxMode || '?')),
+          'Asciidoctor ' + (s.asciidoctor || '?') + ' · mermaid ' + (s.mermaid || '?') + '（本地渲染）· 工作区 ' + (s.workspaceRoot || '?') + ' · 沙箱 ' + (s.sandboxMode || '?')),
         error[0] ? h('div', { className: 'adstudio-warn', style: { border: '1px solid var(--dsw-alias-state-error-secondary, #f3c2bf)', borderRadius: '6px' } }, error[0]) : null,
       )
     }
@@ -2179,7 +2179,7 @@ window.__ModuleLoader__.load({
       var render = renderState[0]
       var setRender = renderState[1]
 
-      var engineState = useState({ asciidoctor: '', krokiUrl: 'https://kroki.io', drawioUrl: '', autosaveSeconds: 20, chromium: null, workspaceRoot: '', sandboxMode: '', node: '', homeDir: '', git: false })
+      var engineState = useState({ asciidoctor: '', mermaid: '', krokiUrl: 'https://kroki.io', drawioUrl: '', autosaveSeconds: 20, chromium: null, workspaceRoot: '', sandboxMode: '', node: '', homeDir: '', git: false })
       var engine = engineState[0]
       var setEngine = engineState[1]
 
@@ -2253,6 +2253,7 @@ window.__ModuleLoader__.load({
         api('/state').then(function (info) {
           setEngine({
             asciidoctor: info.asciidoctor || '',
+            mermaid: info.mermaid || '',
             krokiUrl: info.krokiUrl || 'https://kroki.io',
             drawioUrl: info.drawioUrl || '',
             autosaveSeconds: typeof info.autosaveSeconds === 'number' ? info.autosaveSeconds : 20,
@@ -2936,7 +2937,7 @@ window.__ModuleLoader__.load({
         ui.settingsOpen ? h(SettingsDialog, {
           s: {
             krokiUrl: engine.krokiUrl, drawioUrl: engine.drawioUrl, asciidoctor: engine.asciidoctor, autosaveSeconds: engine.autosaveSeconds,
-            workspaceRoot: engine.workspaceRoot, sandboxMode: engine.sandboxMode, chromium: engine.chromium,
+            workspaceRoot: engine.workspaceRoot, sandboxMode: engine.sandboxMode, chromium: engine.chromium, mermaid: engine.mermaid,
           },
           onClose: function () { setUi(function (prev) { return Object.assign({}, prev, { settingsOpen: false }) }) },
           onSaved: function (next) {

@@ -32,7 +32,8 @@
   },
   "dependencies": {
     "@asciidoctor/core": "^4.4.0",
-    "asciidoctor-kroki": "^2.0.0"
+    "asciidoctor-kroki": "^2.0.0",
+    "mermaid": "^12.4.1"
   },
   "dsh": {
     "bundle": {

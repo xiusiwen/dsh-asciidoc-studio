@@ -53,3 +53,12 @@
 - 宽对话框不再固定 `height: 86vh`：目录选择器、保存、新建项目等弹窗按内容收缩（实测 900px 视口下的目录选择器约 526px 高，footer 紧贴列表下方），只有 PDF 预览和 draw.io 编辑器保留整屏高度（`.adstudio-modal.full`）。
 - 所有对话框标题栏右侧新增关闭 ×（Esc 仍然可用）；没有 footer 的对话框不再渲染一条空的 footer 分隔线。
 - 目录列表固定高度 `min(46vh, 340px)`，翻目录时对话框高度不再跳动。
+
+## Kroki 图表渲染修复（0.5.1）
+
+- **本地 mermaid**：新增 `lib/mermaid.js`，用内置 `mermaid`（12.x）+ headless Chromium 把 `[mermaid]` 块渲染成 SVG，不再走 kroki.io。公共 kroki.io 的 mermaid 后端会出现「31 秒后 HTTP 500」的情况，之前会表现为预览里图表位置一片空白。其他图表类型仍走配置的 Kroki 服务。
+- **失败可见**：`<img>` 抓取超时或返回非 2xx 时，预览里替换成 `.kroki-error` 提示框（含 HTTP 状态与 Kroki 返回的语法错误片段），并在预览下方给出警告；失败的渲染结果不再写入 HTML 缓存，下次改动会重试。
+- **空图提示**：vega / vega-lite 没写 `width`/`height` 时 Kroki 返回 0×0 SVG，现在显示占位提示而不是空白。
+- **SVG 尺寸归一化**：blockdiag / seqdiag / d2 / pikchr 的 SVG 只有 viewBox，浏览器会把 `<img>` 拉满整栏（64×150 的 d2 图被撑到约 904×2100）；现在按 viewBox 补 width/height。
+- **小图自动放大**：宽度小于 520px 的图按比例放大（最多 2.5 倍、高度不超过 900px），用户显式写 `[plantuml,width=600]` 时以用户为准。
+- 引擎信息里新增 `mermaid` 字段，设置面板显示「mermaid 12.4.1（本地渲染）」。
