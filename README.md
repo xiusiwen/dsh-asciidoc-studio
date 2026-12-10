@@ -110,6 +110,19 @@ graph TD
 drawio::diagrams/architecture.drawio[]
 ```
 
+Kroki 的图默认按生成结果的自然尺寸显示；如果图偏小（PlantUML、graphviz 常见），在块属性里写宽度即可放大到内容宽度内：
+
+```asciidoc
+[plantuml,width=640]
+----
+@startuml
+Alice -> Bob: 你好
+@enduml
+----
+```
+
+`[vega]` / `[vega-lite]` 要在 JSON 里写 `width` 和 `height`，否则 Kroki 会返回 0×0 的空图，预览里会显示一条占位提示。
+
 ## 依赖与兼容
 
 - DSH `>=0.2.2-rc.5 <0.3.0`，Node `>=20`。
